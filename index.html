@@ -45,21 +45,28 @@
     </div>
 
     <div class="gate-card" id="gateUnlock" hidden>
-      <h2>解锁密码库</h2>
-      <p class="gate-desc">输入主密码进入你的密码卡片</p>
+      <h2>解锁</h2>
+      <p class="gate-desc">输入主密码进入你的密码与工作资料</p>
       <label class="field">
         <span class="field-label">主密码</span>
         <input id="gUnlockPass" type="password" autocomplete="current-password" placeholder="输入主密码">
       </label>
       <button class="btn btn--primary btn--block" id="gUnlockBtn" type="button">解锁</button>
+      <button class="btn btn--ghost btn--block" id="gFaceBtn" type="button" hidden>
+        <span class="face-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.2" cy="10.4" r="1.15" fill="currentColor"/><circle cx="14.8" cy="10.4" r="1.15" fill="currentColor"/><path d="M9 15.2c.9.8 2 1.2 3 1.2s2.1-.4 3-1.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </span>
+        Face ID 解锁
+      </button>
     </div>
 
-    <p class="gate-tip">数据在本机加密保存；更新网页不会影响你的密码数据。</p>
+    <p class="gate-tip">数据在本机加密保存；更新网页不会影响你的数据。</p>
   </section>
 
   <!-- ====================== 主界面 ====================== -->
   <div id="main" hidden>
 
+    <!-- ---------------- 首页 ---------------- -->
     <section class="page" id="page-home" data-page="home">
       <header class="hero">
         <div class="hero-top">
@@ -68,7 +75,7 @@
               <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5.2c0 4.1-2.9 7.4-7 8.8-4.1-1.4-7-4.7-7-8.8V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.1l2 2 3.6-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
             <div class="hero-brand-text">
-              <h1>智慧工作综合系统</h1>
+              <h1 class="one-line">智慧工作综合系统</h1>
               <p id="heroSub">今天也要安全高效地工作</p>
             </div>
           </div>
@@ -76,13 +83,12 @@
         </div>
         <div class="search">
           <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-          <input id="homeSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索名称、账号或备注" aria-label="搜索密码">
+          <input id="homeSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索密码、工作资料（模糊搜索）" aria-label="搜索全部内容">
           <button class="search-clear" id="homeSearchClear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
         <div class="hero-chips">
-          <div class="chip"><b id="statTotal">0</b><span>条目</span></div>
-          <div class="chip"><b id="statToday">0</b><span>今日更新</span></div>
-          <div class="chip"><b id="syncState">本机</b><span>存放</span></div>
+          <div class="chip"><b id="statPw">0</b><span>密码</span></div>
+          <div class="chip"><b id="statWork">0</b><span>工作资料</span></div>
         </div>
       </header>
       <main class="page-body">
@@ -96,27 +102,28 @@
           </span>
           <svg class="quick-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+
         <div class="section-head">
-          <h2 id="homeListTitle">最近更新</h2>
-          <button class="section-more" id="homeMore" type="button">全部 ›</button>
+          <h2>经常浏览</h2>
+          <button class="section-more" id="homeFreqMore" type="button">全部 ›</button>
         </div>
-        <div class="card-list" id="homeList"></div>
-        <div class="empty" id="homeEmpty" hidden>
+        <div class="freq-list" id="homeFreqList"></div>
+        <div class="empty" id="homeFreqEmpty" hidden>
           <svg viewBox="0 0 120 104" aria-hidden="true">
             <rect x="8" y="18" width="104" height="70" rx="15" fill="#EAF2FF"/>
             <rect x="21" y="31" width="30" height="7" rx="3.5" fill="#BCD3F8"/>
             <rect x="21" y="45" width="54" height="6" rx="3" fill="#D6E4FB"/>
             <rect x="21" y="57" width="42" height="6" rx="3" fill="#D6E4FB"/>
-            <rect x="21" y="69" width="22" height="6" rx="3" fill="#D6E4FB"/>
             <circle cx="90" cy="66" r="18" fill="#0B63F6" opacity=".12"/>
             <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
             <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
           </svg>
-          <p id="homeEmptyText">还没有密码，点上面「快速添加密码」开始</p>
+          <p>还没有浏览记录，点开密码或工作资料后这里会出现「经常浏览」</p>
         </div>
       </main>
     </section>
 
+    <!-- ---------------- 密码中心 ---------------- -->
     <section class="page" id="page-vault" data-page="vault" hidden>
       <header class="page-head">
         <div class="page-head-row">
@@ -155,6 +162,45 @@
       </main>
     </section>
 
+    <!-- ---------------- 工作中心 ---------------- -->
+    <section class="page page--work" id="page-work" data-page="work" hidden>
+      <header class="page-head work-head">
+        <div class="page-head-row">
+          <h1>工作中心</h1>
+          <div class="head-actions">
+            <button class="icon-round" id="btnWorkSearch" type="button" aria-label="搜索工作资料">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+            </button>
+            <button class="round-btn" id="btnWorkAdd" type="button" aria-label="添加">
+              <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+      <main class="work-body">
+        <aside class="rail">
+          <div class="rail-scroll" id="workRail"></div>
+          <button class="rail-edit" id="btnRailEdit" type="button">编辑</button>
+        </aside>
+        <div class="work-list" id="workListWrap">
+          <div class="work-cards" id="workCards"></div>
+          <div class="empty" id="workEmpty" hidden>
+            <svg viewBox="0 0 120 104" aria-hidden="true">
+              <rect x="8" y="18" width="104" height="70" rx="15" fill="#EAF2FF"/>
+              <rect x="21" y="31" width="30" height="7" rx="3.5" fill="#BCD3F8"/>
+              <rect x="21" y="45" width="54" height="6" rx="3" fill="#D6E4FB"/>
+              <rect x="21" y="57" width="42" height="6" rx="3" fill="#D6E4FB"/>
+              <circle cx="90" cy="66" r="18" fill="#0B63F6" opacity=".12"/>
+              <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
+              <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+            <p id="workEmptyText">这个分类还没有内容，点右上角 ＋ 新增内容</p>
+          </div>
+        </div>
+      </main>
+    </section>
+
+    <!-- ---------------- 设置 ---------------- -->
     <section class="page" id="page-settings" data-page="settings" hidden>
       <header class="page-head">
         <div class="page-head-row"><h1>设置</h1></div>
@@ -162,7 +208,7 @@
       <main class="page-body page-body--list">
 
         <h2 class="group-title">同步到电脑（同一 Wi-Fi 下可选）</h2>
-        <div class="group">
+        <div class="group" id="pcGroup">
           <div class="row">
             <div class="row-main"><b>电脑同步状态</b><i id="pcState">未连接电脑</i></div>
           </div>
@@ -179,7 +225,7 @@
             <span class="row-caret">›</span>
           </button>
         </div>
-        <p class="foot-note">电脑只是"加密保管箱"：它收到的是密文，解不开也不需要解。电脑不开时，手机照常使用本机数据。</p>
+        <p class="foot-note" id="pcNote">电脑只是"加密保管箱"：它收到的是密文，解不开也不需要解。电脑不开时，手机照常使用本机数据。</p>
 
         <h2 class="group-title">显示与阅读</h2>
         <div class="group">
@@ -198,6 +244,10 @@
 
         <h2 class="group-title">安全</h2>
         <div class="group">
+          <div class="row">
+            <div class="row-main"><b>Face ID 解锁</b><i id="faceHint">开启后可直接刷脸进入，不用每次输主密码</i></div>
+            <label class="switch"><input type="checkbox" id="setFace"><span class="track"></span></label>
+          </div>
           <div class="row row--stack">
             <div class="row-main"><b>复制后自动清空剪贴板</b><i>复制密码后倒计时清空</i></div>
             <div class="seg seg--sm" id="segClip">
@@ -208,7 +258,7 @@
             </div>
           </div>
           <div class="row row--stack">
-            <div class="row-main"><b>自动锁定</b><i>离开多久后要求重新输入主密码</i></div>
+            <div class="row-main"><b>自动锁定</b><i>离开多久后要求重新解锁</i></div>
             <div class="seg seg--sm" id="segLock">
               <button type="button" data-lock="1">1 分钟</button>
               <button type="button" data-lock="5">5 分钟</button>
@@ -221,7 +271,7 @@
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnLock" type="button">
-            <div class="row-main"><b>立即锁定</b><i>锁定后需要重新输入主密码</i></div>
+            <div class="row-main"><b>立即锁定</b><i>锁定后需要重新解锁</i></div>
             <span class="row-caret">›</span>
           </button>
         </div>
@@ -231,20 +281,21 @@
           <div class="row">
             <div class="row-main"><b>本机存储</b><i id="storeUsage">--</i></div>
             <button class="mini-btn" id="btnPersist" type="button">申请常驻</button>
-          </div>          <button class="row row--tap" id="btnSnapshots" type="button">
+          </div>
+          <button class="row row--tap" id="btnSnapshots" type="button">
             <div class="row-main"><b>本机快照</b><i>每次保存自动留一份，最多 6 份，可回滚</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnExportJson" type="button">
-            <div class="row-main"><b>导出 JSON</b><i>含密码明文，请自行妥善保管</i></div>
+            <div class="row-main"><b>导出 JSON</b><i>含密码与工作资料明文，请自行妥善保管</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnExportCsv" type="button">
-            <div class="row-main"><b>导出 CSV（Excel 可打开）</b><i>含密码明文</i></div>
+            <div class="row-main"><b>导出 CSV（Excel 可打开）</b><i>仅密码条目</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnImport" type="button">
-            <div class="row-main"><b>导入数据</b><i>支持本系统电脑版/手机版导出的 JSON</i></div>
+            <div class="row-main"><b>导入数据</b><i>支持本系统导出的 JSON</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnTrash" type="button">
@@ -262,11 +313,16 @@
           <div class="row"><div class="row-main"><b>版本号</b></div><span class="row-value" id="aboutVersion">--</span></div>
           <div class="row"><div class="row-main"><b>数据存放</b></div><span class="row-value">手机本机加密库</span></div>
           <div class="row"><div class="row-main"><b>加密方式</b></div><span class="row-value">AES-256-GCM</span></div>
+          <button class="row row--tap" id="btnInstallHelp" type="button">
+            <div class="row-main"><b>添加到主屏幕（iPhone）</b><i>装好后像 App 一样打开，没网也能用</i></div>
+            <span class="row-caret">›</span>
+          </button>
         </div>
-        <p class="foot-note">建议在浏览器菜单里选「添加到主屏幕」：之后像 App 一样打开，没网也能看；更新应用不会动你的数据。</p>
+        <p class="foot-note">推荐机型 iPhone 16 Pro（402 × 874）。数据在你手机上加密保存，更新应用不会改变它。</p>
       </main>
     </section>
 
+    <!-- ---------------- 底部导航（四项） ---------------- -->
     <nav class="tabbar" id="tabbar">
       <button class="tab is-active" data-tab="home" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.6L12 4l8 6.6V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19v-8.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.6 20.4v-5.2h4.8v5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
@@ -276,6 +332,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.2" y="9.6" width="15.6" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9.6V7.4a4 4 0 0 1 8 0v2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14.9" r="1.5" fill="currentColor"/></svg>
         <span>密码中心</span>
       </button>
+      <button class="tab" data-tab="work" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="7.6" width="17.2" height="12" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 7.6V6.2A1.6 1.6 0 0 1 10.8 4.6h2.4a1.6 1.6 0 0 1 1.6 1.6v1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.4 12.4h17.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span>工作中心</span>
+      </button>
       <button class="tab" data-tab="settings" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.6h2.2a1.5 1.5 0 0 1 1.5 1.32l.14 1.18c.5.17.96.42 1.38.72l1.1-.46a1.5 1.5 0 0 1 1.87.63l1.1 1.9a1.5 1.5 0 0 1-.37 1.94l-.93.72a6.3 6.3 0 0 1 0 1.58l.93.72a1.5 1.5 0 0 1 .37 1.94l-1.1 1.9a1.5 1.5 0 0 1-1.87.63l-1.1-.46c-.42.3-.88.55-1.38.72l-.14 1.18a1.5 1.5 0 0 1-1.5 1.32h-2.2a1.5 1.5 0 0 1-1.5-1.32l-.14-1.18a6.3 6.3 0 0 1-1.38-.72l-1.1.46a1.5 1.5 0 0 1-1.87-.63l-1.1-1.9a1.5 1.5 0 0 1 .37-1.94l.93-.72a6.3 6.3 0 0 1 0-1.58l-.93-.72a1.5 1.5 0 0 1-.37-1.94l1.1-1.9a1.5 1.5 0 0 1 1.87-.63l1.1.46c.42-.3.88-.55 1.38-.72l.14-1.18a1.5 1.5 0 0 1 1.5-1.32z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
         <span>设置</span>
@@ -283,6 +343,72 @@
     </nav>
   </div>
 
+  <!-- ====================== 工作中心：卡片详情（整页覆盖） ====================== -->
+  <section class="overlay-page" id="page-work-detail" hidden>
+    <header class="ov-head">
+      <button class="ov-back" id="wdBack" type="button" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1 id="wdTitle">标题</h1>
+      <button class="ov-action" id="wdEdit" type="button">编辑</button>
+    </header>
+    <div class="img-strip" id="wdImages">
+      <div class="strip-track" id="wdStrip"></div>
+      <span class="img-badge" id="wdBadge" hidden>1/1</span>
+    </div>
+    <article class="body-scroll rt-view" id="wdBody"></article>
+  </section>
+
+  <!-- ====================== 工作中心：编辑页（整页覆盖） ====================== -->
+  <section class="overlay-page" id="page-work-edit" hidden>
+    <header class="ov-head">
+      <button class="ov-back" id="weBack" type="button" aria-label="返回">
+        <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h1 class="ov-title-input" id="weTitle" contenteditable="true" data-ph="标题"></h1>
+      <button class="ov-action ov-action--primary" id="weSave" type="button">保存</button>
+    </header>
+    <div class="img-strip edit-strip" id="weImages">
+      <div class="strip-track" id="weStrip"></div>
+    </div>
+    <div class="rt-toolbar" id="weToolbar">
+      <button type="button" data-cmd="size-down" aria-label="缩小字体">
+        <svg viewBox="0 0 24 24"><path d="M4 17l4-10 4 10M5.4 13.6h5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 15v-6M13.4 12.4 16 9l2.6 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button type="button" data-cmd="size-up" aria-label="放大字体">
+        <svg viewBox="0 0 24 24"><path d="M4 17l4-10 4 10M5.4 13.6h5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.4 12.6h5.2M18 10v5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      </button>
+      <button type="button" data-cmd="bold" aria-label="加粗"><b class="tb-b">B</b></button>
+      <button type="button" data-cmd="italic" aria-label="斜体"><i class="tb-i">I</i></button>
+      <button type="button" data-cmd="underline" aria-label="下划线"><u class="tb-u">U</u></button>
+      <button type="button" data-cmd="color-y" aria-label="黄色标注"><span class="tb-dot" style="background:#F2B441"></span></button>
+      <button type="button" data-cmd="color-r" aria-label="红色文字"><span class="tb-dot" style="background:#F04438"></span></button>
+      <button type="button" data-cmd="ul" aria-label="项目符号">•—</button>
+      <button type="button" data-cmd="ol" aria-label="编号">1.</button>
+      <button type="button" data-cmd="clear" aria-label="清除格式">A⌫</button>
+    </div>
+    <article class="body-scroll rt-edit" id="weBody" contenteditable="true" data-ph="在这里写正文……"></article>
+  </section>
+
+  <!-- ====================== 搜索浮层（首页 & 工作中心共用） ====================== -->
+  <div class="search-overlay" id="searchOverlay" hidden>
+    <div class="so-head">
+      <div class="search search--light so-input">
+        <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <input id="soInput" type="search" inputmode="search" autocomplete="off" placeholder="输入关键词，模糊搜索" aria-label="搜索">
+      </div>
+      <button class="so-cancel" id="soCancel" type="button">取消</button>
+    </div>
+    <div class="so-list" id="soList"></div>
+  </div>
+
+  <!-- ====================== 图片全屏 ====================== -->
+  <div class="lightbox" id="lightbox" hidden>
+    <img id="lightboxImg" alt="">
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭">×</button>
+  </div>
+
+  <!-- ====================== 弹层 ====================== -->
   <div class="sheet-mask" id="sheetMask" hidden></div>
 
   <div class="sheet" id="formSheet" hidden role="dialog" aria-modal="true" aria-labelledby="formTitle">
@@ -346,10 +472,12 @@
 
   <div class="toast" id="toast" hidden></div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
+  <input type="file" id="imageFile" accept="image/*" multiple hidden>
 </div>
 
 <script src="js/crypto.js"></script>
 <script src="js/local.js"></script>
+<script src="js/work.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
