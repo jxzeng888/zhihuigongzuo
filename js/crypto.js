@@ -70,6 +70,10 @@
     ITERATIONS, VERIFY_TEXT,
     b64: toB64, unb64: fromB64, randomB64,
     deriveKey, encryptText, decryptText,
+    /* 2.0.0：把一段随机字节变成可直接用的 AES 密钥（Face ID 便捷解锁用） */
+    importRawKey: (b64) => crypto.subtle.importKey(
+      'raw', fromB64(b64), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']),
+    randomKeyB64: () => randomB64(32),
     randomPassword(length, opts) {
       const o = opts || {};
       const pools = [];
