@@ -1569,6 +1569,7 @@
     $('#btnChangePass').addEventListener('click', openChangePass);
     $('#btnSnapshots').addEventListener('click', openSnapshots);
     $('#btnInstallHelp').addEventListener('click', openInstallHelp);
+    $('#btnClassic').addEventListener('click', () => { location.href = '/classic/'; });
     $('#btnPersist').addEventListener('click', async () => {
       const ok = await L.requestPersist();
       toast(ok ? '已申请持久存储，系统不会随便清理数据' : '浏览器暂不支持持久化，建议定期导出备份');
@@ -1677,6 +1678,9 @@
         if (group) group.hidden = true;
         const note = $('#pcNote');
         if (note) note.textContent = '当前页面就跑在这台电脑上，数据已在本机；不需要再同步到电脑。';
+        // 公网隧道 / 访问令这些电脑端设置还在旧界面里，给一个入口
+        const classic = $('#btnClassic');
+        if (classic) classic.hidden = false;
       }
     } catch (e) { /* 不是电脑版环境，正常 */ }
   }
