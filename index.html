@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-font="normal">
+<head>
+<meta charset="utf-8">
+<title>智慧工作综合系统</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0B63F6">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="智慧工作">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="app" id="app">
+
+  <!-- ====================== 门槛页：新建 / 解锁 ====================== -->
+  <section class="gate" id="gate" hidden>
+    <div class="gate-head">
+      <span class="gate-logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5.2c0 4.1-2.9 7.4-7 8.8-4.1-1.4-7-4.7-7-8.8V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.1l2 2 3.6-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <h1 id="gateTitle">智慧工作综合系统</h1>
+      <p id="gateSub">手机任何网络都能用，数据加密存在本机</p>
+    </div>
+
+    <div class="gate-card" id="gateCreate" hidden>
+      <h2>设置主密码</h2>
+      <p class="gate-desc">主密码只在你手机上用来加密，<b>不会上传</b>。忘记它谁也救不回数据，请记牢。</p>
+      <label class="field">
+        <span class="field-label">主密码（至少 8 位）</span>
+        <input id="gpNew" type="password" autocomplete="new-password" placeholder="例如：家里wifi密码+数字">
+      </label>
+      <label class="field">
+        <span class="field-label">再输入一次</span>
+        <input id="gpNew2" type="password" autocomplete="new-password" placeholder="重复输入">
+      </label>
+      <button class="btn btn--primary btn--block" id="gpCreateBtn" type="button">创建我的密码库</button>
+      <p class="gate-foot">数据存在手机浏览器里，和我以后更新应用无关；同网络时可选择同步到电脑。</p>
+    </div>
+
+    <div class="gate-card" id="gateUnlock" hidden>
+      <h2>解锁密码库</h2>
+      <p class="gate-desc">输入主密码进入你的密码卡片</p>
+      <label class="field">
+        <span class="field-label">主密码</span>
+        <input id="gUnlockPass" type="password" autocomplete="current-password" placeholder="输入主密码">
+      </label>
+      <button class="btn btn--primary btn--block" id="gUnlockBtn" type="button">解锁</button>
+    </div>
+
+    <p class="gate-tip">数据在本机加密保存；更新网页不会影响你的密码数据。</p>
+  </section>
+
+  <!-- ====================== 主界面 ====================== -->
+  <div id="main" hidden>
+
+    <section class="page" id="page-home" data-page="home">
+      <header class="hero">
+        <div class="hero-top">
+          <div class="hero-brand">
+            <span class="hero-logo" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5.2c0 4.1-2.9 7.4-7 8.8-4.1-1.4-7-4.7-7-8.8V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.1l2 2 3.6-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <div class="hero-brand-text">
+              <h1>智慧工作综合系统</h1>
+              <p id="heroSub">今天也要安全高效地工作</p>
+            </div>
+          </div>
+          <div class="hero-date" id="heroDate">--</div>
+        </div>
+        <div class="search">
+          <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <input id="homeSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索名称、账号或备注" aria-label="搜索密码">
+          <button class="search-clear" id="homeSearchClear" type="button" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <div class="hero-chips">
+          <div class="chip"><b id="statTotal">0</b><span>条目</span></div>
+          <div class="chip"><b id="statToday">0</b><span>今日更新</span></div>
+          <div class="chip"><b id="syncState">本机</b><span>存放</span></div>
+        </div>
+      </header>
+      <main class="page-body">
+        <button class="quick-card" id="btnQuickAdd" type="button">
+          <span class="quick-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+          </span>
+          <span class="quick-text">
+            <b>快速添加密码</b>
+            <i>名称、账号、密码，十秒记下来</i>
+          </span>
+          <svg class="quick-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="section-head">
+          <h2 id="homeListTitle">最近更新</h2>
+          <button class="section-more" id="homeMore" type="button">全部 ›</button>
+        </div>
+        <div class="card-list" id="homeList"></div>
+        <div class="empty" id="homeEmpty" hidden>
+          <svg viewBox="0 0 120 104" aria-hidden="true">
+            <rect x="8" y="18" width="104" height="70" rx="15" fill="#EAF2FF"/>
+            <rect x="21" y="31" width="30" height="7" rx="3.5" fill="#BCD3F8"/>
+            <rect x="21" y="45" width="54" height="6" rx="3" fill="#D6E4FB"/>
+            <rect x="21" y="57" width="42" height="6" rx="3" fill="#D6E4FB"/>
+            <rect x="21" y="69" width="22" height="6" rx="3" fill="#D6E4FB"/>
+            <circle cx="90" cy="66" r="18" fill="#0B63F6" opacity=".12"/>
+            <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
+            <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+          <p id="homeEmptyText">还没有密码，点上面「快速添加密码」开始</p>
+        </div>
+      </main>
+    </section>
+
+    <section class="page" id="page-vault" data-page="vault" hidden>
+      <header class="page-head">
+        <div class="page-head-row">
+          <h1>密码中心</h1>
+          <button class="round-btn" id="btnAddFromVault" type="button" aria-label="添加密码">
+            <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="search search--light">
+          <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+          <input id="vaultSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索名称、账号或备注" aria-label="搜索密码">
+          <button class="search-clear" id="vaultSearchClear" type="button" aria-label="清空搜索" hidden>×</button>
+        </div>
+        <div class="seg" id="sortSeg" role="tablist" aria-label="排序方式">
+          <button type="button" data-sort="updated_desc" role="tab">最近编辑</button>
+          <button type="button" data-sort="name_asc" role="tab">名称</button>
+          <button type="button" data-sort="created_desc" role="tab">创建时间</button>
+        </div>
+      </header>
+      <main class="page-body page-body--list">
+        <div class="list-meta" id="vaultMeta"></div>
+        <div class="card-list" id="vaultList"></div>
+        <div class="empty" id="vaultEmpty" hidden>
+          <svg viewBox="0 0 120 104" aria-hidden="true">
+            <rect x="8" y="18" width="104" height="70" rx="15" fill="#EAF2FF"/>
+            <rect x="21" y="31" width="30" height="7" rx="3.5" fill="#BCD3F8"/>
+            <rect x="21" y="45" width="54" height="6" rx="3" fill="#D6E4FB"/>
+            <rect x="21" y="57" width="42" height="6" rx="3" fill="#D6E4FB"/>
+            <rect x="21" y="69" width="22" height="6" rx="3" fill="#D6E4FB"/>
+            <circle cx="90" cy="66" r="18" fill="#0B63F6" opacity=".12"/>
+            <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
+            <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+          <p id="vaultEmptyText">还没有密码，点右上角 ＋ 添加</p>
+        </div>
+      </main>
+    </section>
+
+    <section class="page" id="page-settings" data-page="settings" hidden>
+      <header class="page-head">
+        <div class="page-head-row"><h1>设置</h1></div>
+      </header>
+      <main class="page-body page-body--list">
+
+        <h2 class="group-title">同步到电脑（同一 Wi-Fi 下可选）</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><b>电脑同步状态</b><i id="pcState">未连接电脑</i></div>
+          </div>
+          <button class="row row--tap" id="btnSyncPc" type="button">
+            <div class="row-main"><b>立即同步到电脑</b><i>把加密数据推到电脑，并合并电脑上的改动</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnPullPc" type="button">
+            <div class="row-main"><b>从电脑合并回来</b><i>换手机 / 清了浏览器时，用这个找回数据</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnPcSettings" type="button">
+            <div class="row-main"><b>电脑地址与访问令</b><i id="pcUrlText">未设置</i></div>
+            <span class="row-caret">›</span>
+          </button>
+        </div>
+        <p class="foot-note">电脑只是"加密保管箱"：它收到的是密文，解不开也不需要解。电脑不开时，手机照常使用本机数据。</p>
+
+        <h2 class="group-title">显示与阅读</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><b>默认隐藏密码</b><i>卡片上的密码显示为圆点，点眼睛查看</i></div>
+            <label class="switch"><input type="checkbox" id="setHidePassword"><span class="track"></span></label>
+          </div>
+          <div class="row row--stack">
+            <div class="row-main"><b>字号</b><i>全局字体大小</i></div>
+            <div class="seg seg--sm" id="segFont">
+              <button type="button" data-font="normal">标准</button>
+              <button type="button" data-font="large">大</button>
+            </div>
+          </div>
+        </div>
+
+        <h2 class="group-title">安全</h2>
+        <div class="group">
+          <div class="row row--stack">
+            <div class="row-main"><b>复制后自动清空剪贴板</b><i>复制密码后倒计时清空</i></div>
+            <div class="seg seg--sm" id="segClip">
+              <button type="button" data-clip="0">不清空</button>
+              <button type="button" data-clip="15">15 秒</button>
+              <button type="button" data-clip="30">30 秒</button>
+              <button type="button" data-clip="60">60 秒</button>
+            </div>
+          </div>
+          <div class="row row--stack">
+            <div class="row-main"><b>自动锁定</b><i>离开多久后要求重新输入主密码</i></div>
+            <div class="seg seg--sm" id="segLock">
+              <button type="button" data-lock="1">1 分钟</button>
+              <button type="button" data-lock="5">5 分钟</button>
+              <button type="button" data-lock="30">30 分钟</button>
+              <button type="button" data-lock="0">不锁</button>
+            </div>
+          </div>
+          <button class="row row--tap" id="btnChangePass" type="button">
+            <div class="row-main"><b>修改主密码</b><i>用新密码重新加密整份数据</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnLock" type="button">
+            <div class="row-main"><b>立即锁定</b><i>锁定后需要重新输入主密码</i></div>
+            <span class="row-caret">›</span>
+          </button>
+        </div>
+
+        <h2 class="group-title">数据与备份</h2>
+        <div class="group">
+          <div class="row">
+            <div class="row-main"><b>本机存储</b><i id="storeUsage">--</i></div>
+            <button class="mini-btn" id="btnPersist" type="button">申请常驻</button>
+          </div>          <button class="row row--tap" id="btnSnapshots" type="button">
+            <div class="row-main"><b>本机快照</b><i>每次保存自动留一份，最多 6 份，可回滚</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnExportJson" type="button">
+            <div class="row-main"><b>导出 JSON</b><i>含密码明文，请自行妥善保管</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnExportCsv" type="button">
+            <div class="row-main"><b>导出 CSV（Excel 可打开）</b><i>含密码明文</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnImport" type="button">
+            <div class="row-main"><b>导入数据</b><i>支持本系统电脑版/手机版导出的 JSON</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnTrash" type="button">
+            <div class="row-main"><b>最近删除</b><i id="trashMeta">删掉的密码还能找回来</i></div>
+            <span class="row-caret">›</span>
+          </button>
+          <button class="row row--tap" id="btnWipe" type="button">
+            <div class="row-main"><b style="color:#F04438">清空本机数据</b><i>连同快照一起删除，务必先导出备份</i></div>
+            <span class="row-caret">›</span>
+          </button>
+        </div>
+
+        <h2 class="group-title">关于</h2>
+        <div class="group">
+          <div class="row"><div class="row-main"><b>版本号</b></div><span class="row-value" id="aboutVersion">--</span></div>
+          <div class="row"><div class="row-main"><b>数据存放</b></div><span class="row-value">手机本机加密库</span></div>
+          <div class="row"><div class="row-main"><b>加密方式</b></div><span class="row-value">AES-256-GCM</span></div>
+        </div>
+        <p class="foot-note">建议在浏览器菜单里选「添加到主屏幕」：之后像 App 一样打开，没网也能看；更新应用不会动你的数据。</p>
+      </main>
+    </section>
+
+    <nav class="tabbar" id="tabbar">
+      <button class="tab is-active" data-tab="home" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.6L12 4l8 6.6V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19v-8.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.6 20.4v-5.2h4.8v5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="tab" data-tab="vault" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.2" y="9.6" width="15.6" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9.6V7.4a4 4 0 0 1 8 0v2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14.9" r="1.5" fill="currentColor"/></svg>
+        <span>密码中心</span>
+      </button>
+      <button class="tab" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.6h2.2a1.5 1.5 0 0 1 1.5 1.32l.14 1.18c.5.17.96.42 1.38.72l1.1-.46a1.5 1.5 0 0 1 1.87.63l1.1 1.9a1.5 1.5 0 0 1-.37 1.94l-.93.72a6.3 6.3 0 0 1 0 1.58l.93.72a1.5 1.5 0 0 1 .37 1.94l-1.1 1.9a1.5 1.5 0 0 1-1.87.63l-1.1-.46c-.42.3-.88.55-1.38.72l-.14 1.18a1.5 1.5 0 0 1-1.5 1.32h-2.2a1.5 1.5 0 0 1-1.5-1.32l-.14-1.18a6.3 6.3 0 0 1-1.38-.72l-1.1.46a1.5 1.5 0 0 1-1.87-.63l-1.1-1.9a1.5 1.5 0 0 1 .37-1.94l.93-.72a6.3 6.3 0 0 1 0-1.58l-.93-.72a1.5 1.5 0 0 1-.37-1.94l1.1-1.9a1.5 1.5 0 0 1 1.87-.63l1.1.46c.42-.3.88-.55 1.38-.72l.14-1.18a1.5 1.5 0 0 1 1.5-1.32z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <div class="sheet-mask" id="sheetMask" hidden></div>
+
+  <div class="sheet" id="formSheet" hidden role="dialog" aria-modal="true" aria-labelledby="formTitle">
+    <div class="sheet-grab"></div>
+    <div class="sheet-head">
+      <h2 id="formTitle">快速添加密码</h2>
+      <button class="sheet-close" id="formClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="sheet-body">
+      <label class="field">
+        <span class="field-label">名称 <em>*</em></span>
+        <input id="fName" type="text" maxlength="100" placeholder="例如：企业微信" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="field-label">账号</span>
+        <input id="fAccount" type="text" maxlength="200" placeholder="手机号 / 邮箱 / 用户名" autocomplete="off">
+      </label>
+      <label class="field">
+        <span class="field-label">密码</span>
+        <span class="field-pw">
+          <input id="fPassword" type="password" maxlength="500" placeholder="输入或点右侧生成" autocomplete="new-password">
+          <button class="pw-btn" id="fEye" type="button" aria-label="显示密码">
+            <svg viewBox="0 0 24 24"><path d="M2.6 12S6 6.4 12 6.4 21.4 12 21.4 12 18 17.6 12 17.6 2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+          </button>
+          <button class="pw-btn" id="fGen" type="button" aria-label="生成随机密码">
+            <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8.7" cy="8.7" r="1.25" fill="currentColor"/><circle cx="15.3" cy="15.3" r="1.25" fill="currentColor"/><circle cx="12" cy="12" r="1.25" fill="currentColor"/></svg>
+          </button>
+        </span>
+      </label>
+      <label class="field">
+        <span class="field-label">备注</span>
+        <textarea id="fNote" rows="2" maxlength="500" placeholder="选填，例如：公司报销用"></textarea>
+      </label>
+      <p class="field-hint" id="formDateHint"></p>
+      <div class="sheet-actions">
+        <button class="btn btn--ghost" id="formCancel" type="button">取消</button>
+        <button class="btn btn--primary" id="formSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet sheet--tall" id="paneSheet" hidden role="dialog" aria-modal="true" aria-labelledby="paneTitle">
+    <div class="sheet-grab"></div>
+    <div class="sheet-head">
+      <h2 id="paneTitle">详情</h2>
+      <button class="sheet-close" id="paneClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="sheet-body" id="paneBody"></div>
+  </div>
+
+  <div class="dialog-mask" id="dialogMask" hidden>
+    <div class="dialog" role="alertdialog" aria-modal="true">
+      <h2 id="dialogTitle">提示</h2>
+      <p id="dialogText"></p>
+      <div class="dialog-actions">
+        <button class="btn btn--ghost" id="dialogCancel" type="button">取消</button>
+        <button class="btn btn--primary" id="dialogOk" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</div>
+
+<script src="js/crypto.js"></script>
+<script src="js/local.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
