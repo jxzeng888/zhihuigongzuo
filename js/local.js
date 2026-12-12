@@ -1,13 +1,14 @@
 /* ============================================================================
-   智慧工作综合系统 · 本地存储后端（手机版默认）
+   智慧工作综合系统 · 手机版 2.0.0 · 本地存储层
    ---------------------------------------------------------------------------
-   为什么要有这一层：
-     网页文件（index.html / js / css）是可以随时被"更新"替换的；
-     数据绝对不能放在网页里。这里把数据存在浏览器 IndexedDB（独立于应用文件），
-     所以更新页面 → 数据丝毫无损。
-
-   加密：主密码 -> PBKDF2 -> AES-256-GCM，落盘前加密；本地也看不到明文。
-   与云端后端接口一致：readDoc(key) / writeDoc(key, obj) / removeDoc(key)
+   2.0.0 起支持多份文档，各存各的，互不影响：
+     meta   —— 主密码盐 + 校验串
+     vault  —— 密码中心（1.0.x 的老数据就在这份里，格式未变 → 升级不丢数据）
+     work   —— 工作中心（分类 + 卡片 + 图片）
+     stats  —— 浏览次数（首页"经常浏览"用）
+     bio    —— Face ID 解锁用的本地凭据（不用时可随时删除）
+   每份文档整体加密（AES-256-GCM）后落盘，并各自滚动保留 6 份快照。
+   数据存在浏览器 IndexedDB，和网页文件完全分离 → 更新应用不影响数据。
    ========================================================================= */
 (function () {
   'use strict';
@@ -15,7 +16,7 @@
   const DB_NAME = 'zhihuigongzuo_vault';
   const DB_VERSION = 1;
   const STORE = 'docs';
-  const BACKUP_KEEP = 6;          // 自动保留最近 6 份文档快照
+  const BACKUP_KEEP = 6;
 
   let dbPromise = null;
 
@@ -42,26 +43,9 @@
     return dbPromise;
   }
 
-  async function tx(mode, fn) {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const t = db.transaction(STORE, mode);
-      const store = t.objectStore(STORE);
-      let result;
-      try {
-        result = fn(store);
-      } catch (e) {
-        reject(e);
-        return;
-      }
-      t.oncomplete = () => resolve(result && result.__value !== undefined ? result.__value : result);
-      t.onerror = () => reject(new Error('本地存储读写失败：' + (t.error && t.error.message)));
-      t.onabort = () => reject(new Error('本地存储事务被中断'));
-    });
-  }
-
   const LocalStore = {
     name: '本机存储',
+    BACKUP_KEEP,
 
     async get(key) {
       const db = await openDB();
@@ -103,37 +87,43 @@
       });
     },
 
-    /** 查询本机是否已经有密码库（决定显示"新建"还是"解锁"） */
     async hasVault() {
       const meta = await LocalStore.get('meta');
       return !!(meta && meta.salt);
     },
 
-    /** 写入并保留滚动快照，防手滑/防浏览器异常 */
+    /** 写入并保留该文档的滚动快照（bak:<文档>:<时间>） */
     async putWithBackup(key, value) {
       await LocalStore.put(key, value);
-      if (key !== 'vault') return true;
+      if (key === 'meta' || key === 'bio' || key === 'stats') return true;
       try {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        await LocalStore.put('bak:' + stamp, value);
-        const all = (await LocalStore.keys()).filter((k) => String(k).startsWith('bak:')).sort();
+        await LocalStore.put('bak:' + key + ':' + stamp, value);
+        const all = (await LocalStore.keys())
+          .filter((k) => String(k).startsWith('bak:' + key + ':'))
+          .sort();
         const extra = all.length - BACKUP_KEEP;
         for (let i = 0; i < extra; i++) await LocalStore.del(all[i]);
       } catch (e) { /* 快照失败不影响主流程 */ }
       return true;
     },
 
-    async listBackups() {
-      const all = (await LocalStore.keys()).filter((k) => String(k).startsWith('bak:')).sort().reverse();
+    async listBackups(docKey) {
+      const prefix = 'bak:' + (docKey || 'vault') + ':';
+      const all = (await LocalStore.keys())
+        .filter((k) => String(k).startsWith(prefix)).sort().reverse();
       const out = [];
       for (const k of all) {
         const v = await LocalStore.get(k);
-        out.push({ key: k, at: k.slice(4), entries: (v && v.entries ? v.entries.length : 0) });
+        out.push({
+          key: k,
+          at: String(k).slice(prefix.length),
+          entries: (v && v.entries ? v.entries.length : 0),
+        });
       }
       return out;
     },
 
-    /** 估算占用（MB），设置里显示 */
     async usage() {
       try {
         const est = await navigator.storage.estimate();
@@ -147,7 +137,6 @@
       }
     },
 
-    /** 申请"持久存储"：手机系统就不会在空间紧张时清掉我们的数据 */
     async requestPersist() {
       try {
         if (navigator.storage && navigator.storage.persist) {
