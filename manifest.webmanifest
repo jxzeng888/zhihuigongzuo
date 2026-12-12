@@ -1,0 +1,17 @@
+{
+  "name": "智慧工作综合系统",
+  "short_name": "智慧工作",
+  "description": "手机上的密码卡片管理：数据加密存在本机，同一网络可选择同步到电脑。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F7FD",
+  "theme_color": "#0B63F6",
+  "icons": [
+    { "src": "logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
