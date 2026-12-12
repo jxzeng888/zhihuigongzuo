@@ -1,19 +1,22 @@
 /* ============================================================================
-   智慧工作综合系统 · 手机版 1.0.2 · 前端逻辑
+   智慧工作综合系统 · 手机版 2.0.0 · 主逻辑
    ---------------------------------------------------------------------------
-   三个要求怎么落地的：
-   1) 手机在外面用别的网络 → 页面是纯静态的，放哪都能打开（还能"添加到主屏幕"离线用）
-   2) 我更新应用时数据不失效 → 数据存在浏览器 IndexedDB（跟网页文件完全分离），
-      并且落盘前用主密码加密；滚动保留 6 份快照 + 一键导出
-   3) 同一网络下可以同步保存到电脑 → 「设置 → 同步到电脑」填电脑地址 + 访问令，
-      把加密后的整份数据推到电脑上（电脑只存密文，解不开也不需要解）
+   2.0.0 变化（对应需求 2.0.0 文档）：
+     · 底部导航四项：首页 / 密码中心 / 工作中心 / 设置
+     · 首页：标题单行、全内容模糊搜索并跳转、移除"今日更新/本机存放"、
+             "最近更新"改为"经常浏览"（按浏览次数排序，全部→TOP10 热搜样式）
+     · 工作中心：见 work.js
+     · 安全：支持 Face ID（WebAuthn）便捷解锁
+     · 机型基准改为 iPhone 16 Pro（402 × 874）
+   数据安全：vault（密码）文档格式与 1.0.x 完全一致，升级不动老数据；
+             新增 work / stats 两份独立加密文档。
    ========================================================================= */
 (function () {
   'use strict';
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '1.0.2';
+  const APP_VERSION = '2.0.0';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -37,16 +40,19 @@
     entries: [],
     key: null,
     salt: '',
+    stats: { views: {} },
     tab: 'home',
-    home: { q: '' },
     vault: { q: '', sort: 'updated_desc' },
     saveState: '本机已保存',
     sync: { pcUrl: '', token: '', lastSync: 0, state: '未连接电脑' },
+    onPc: false,
+    face: false,
     editingId: null,
     clipTimer: null,
     lockTimer: null,
     sheetMode: 'add',
     revealed: new Set(),
+    searchMode: 'home',
   };
 
   const $ = (s) => document.querySelector(s);
@@ -90,7 +96,7 @@
     document.documentElement.dataset.font = S.settings.font_scale === 'large' ? 'large' : 'normal';
   }
 
-  /* ------------------------------------------------------------------ 提示 */
+  /* ------------------------------------------------------------------ 提示 / 对话框 */
   let toastTimer = null;
   function toast(msg) {
     const el = $('#toast');
@@ -109,7 +115,13 @@
       const mask = $('#dialogMask'), titleEl = $('#dialogTitle'), textEl = $('#dialogText');
       const okBtn = $('#dialogOk'), cancelBtn = $('#dialogCancel');
       titleEl.textContent = opt.title || '提示';
-      textEl.innerHTML = esc(opt.text || '').replace(/\n/g, '<br>');
+      const inputHtml = opt.input
+        ? '<input id="dialogInput" type="' + (opt.input.type || 'text') + '" placeholder="' +
+          esc(opt.input.placeholder || '') + '" style="width:100%;margin-top:12px;height:42px;' +
+          'padding:0 12px;border-radius:12px;border:1px solid #E8EEF9;background:#F3F7FF;' +
+          'font-size:14.5px">'
+        : '';
+      textEl.innerHTML = esc(opt.text || '').replace(/\n/g, '<br>') + inputHtml;
       okBtn.textContent = opt.okText || '确定';
       cancelBtn.textContent = opt.cancelText || '取消';
       okBtn.className = 'btn ' + (opt.danger ? 'btn--danger' : 'btn--primary');
@@ -119,9 +131,17 @@
         okBtn.onclick = null; cancelBtn.onclick = null; mask.onclick = null;
         resolve(v);
       };
-      okBtn.onclick = () => done(true);
+      okBtn.onclick = () => {
+        if (opt.input) {
+          const box = $('#dialogInput');
+          const v = box ? box.value.trim() : '';
+          if (!v) { toast('请填写内容'); return; }
+          done(v);
+        } else done(true);
+      };
       cancelBtn.onclick = () => done(false);
       mask.onclick = (e) => { if (e.target === mask) done(false); };
+      if (opt.input) setTimeout(() => { const b = $('#dialogInput'); if (b) b.focus(); }, 80);
     });
   }
 
@@ -162,7 +182,23 @@
     return true;
   }
 
-  /* ------------------------------------------------------------------ 加密 */
+  /* ------------------------------------------------------------------ 加密文档（work / stats 用） */
+  async function loadEncDoc(name) {
+    const raw = await L.get(name);
+    if (!raw || !raw.enc) return null;
+    try {
+      return JSON.parse(await C.decryptText(S.key, raw.enc));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function saveEncDoc(name, obj) {
+    const enc = await C.encryptText(S.key, JSON.stringify(obj));
+    await L.putWithBackup(name, { v: 1, enc, updated_at: new Date().toISOString() });
+  }
+
+  /* ------------------------------------------------------------------ 密码条目（vault 文档，格式与 1.0.x 一致） */
   async function encryptEntry(e) {
     return {
       id: e.id,
@@ -189,166 +225,39 @@
     };
   }
 
-  async function encryptVault(entries) {
+  async function saveVault() {
     const rows = [];
-    for (const e of entries) rows.push(await encryptEntry(e));
-    return { v: 1, updated_at: new Date().toISOString(), entries: rows };
+    for (const e of S.entries) rows.push(await encryptEntry(e));
+    await L.putWithBackup('vault', { v: 1, updated_at: new Date().toISOString(), entries: rows });
+    S.saveState = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    return true;
   }
 
-  let decryptFailures = 0;
-
-  async function decryptVault(doc) {
+  async function loadVaultData() {
+    const doc = await L.get('vault');
     const out = [];
-    decryptFailures = 0;
     const rows = (doc && doc.entries) || [];
     for (const r of rows) {
-      try {
-        out.push(await decryptEntry(r));
-      } catch (e) {
-        // 解不开的条目（换过主密码、或是另一份密码库的残留）一律跳过，
-        // 绝不能混进当前密码库，否则会冒出"无法解密"的空卡片。
-        decryptFailures++;
-      }
+      try { out.push(await decryptEntry(r)); } catch (e) { /* 解不开就跳过 */ }
     }
-    return out;
+    S.entries = out;
   }
 
-  /** 落盘：加密 + 滚动快照（数据在 IndexedDB，和应用文件完全分开） */
-  async function saveVault() {
-    const doc = await encryptVault(S.entries);
-    await L.putWithBackup('vault', doc);
-    S.saveState = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
-    return doc;
+  async function loadStats() {
+    const doc = await loadEncDoc('stats');
+    S.stats = (doc && doc.views) ? doc : { views: {} };
   }
 
-  /* ------------------------------------------------------------------ 同步到电脑 */
-  const PC_TIMEOUT = 12000;
-
-  function pcBase() {
-    let u = (S.sync.pcUrl || '').trim();
-    if (!u) return '';
-    if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
-    return u.replace(/\/+$/, '');
+  async function saveStats() {
+    await saveEncDoc('stats', S.stats);
   }
 
-  function mixedContentBlocked() {
-    return location.protocol === 'https:' && /^http:/i.test(S.sync.pcUrl || '');
-  }
-
-  async function pcRequest(method, path, body) {
-    const base = pcBase();
-    if (!base) throw new Error('还没填电脑地址');
-    if (mixedContentBlocked()) {
-      throw new Error('当前页面是 https，浏览器会拦下对 http 的电脑请求：请把电脑地址改成它的 https 隧道地址，或直接在电脑上打开本页面');
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), PC_TIMEOUT);
-    let res;
-    try {
-      res = await fetch(base + path, {
-        method,
-        headers: Object.assign({ 'Content-Type': 'application/json' },
-          S.sync.token ? { 'X-Phone-Token': S.sync.token } : {}),
-        body: body ? JSON.stringify(body) : undefined,
-        signal: ctrl.signal,
-      });
-    } catch (e) {
-      clearTimeout(timer);
-      throw new Error(e.name === 'AbortError'
-        ? '连不上电脑（超时）。确认电脑开着、和手机在同一 Wi-Fi，地址填对'
-        : '连不上电脑：' + e.message);
-    }
-    clearTimeout(timer);
-    let data = {};
-    try { data = await res.json(); } catch (e) { data = {}; }
-    if (!res.ok) throw new Error(data.error || ('电脑返回 ' + res.status));
-    return data;
-  }
-
-  function mergeEntries(local, remote) {
-    const map = new Map();
-    const put = (e) => {
-      if (!e || !e.id) return;
-      const old = map.get(e.id);
-      if (!old || String(e.updated_at) > String(old.updated_at)) map.set(e.id, e);
-    };
-    (remote || []).forEach(put);
-    (local || []).forEach(put);
-    return Array.from(map.values());
-  }
-
-  /** 双向合并同步：手机 ↔ 电脑（电脑只存密文） */
-  async function syncToPc(quiet) {
-    if (!S.key) { toast('请先解锁'); return false; }
-    try {
-      S.sync.state = '同步中…';
-      renderSettings();
-      const res = await pcRequest('GET', '/api/phone/vault');
-      let remoteDoc = res && res.doc ? res.doc : null;
-      let remoteEntries = [];
-      if (remoteDoc && remoteDoc.entries) {
-        try { remoteEntries = await decryptVault(remoteDoc); } catch (e) { remoteEntries = []; }
-      }
-      const skipped = decryptFailures;
-      const merged = mergeEntries(S.entries, remoteEntries);
-      const localDoc = await encryptVault(merged);
-      await L.putWithBackup('vault', localDoc);
-      S.entries = merged;
-      const up = await pcRequest('POST', '/api/phone/vault', { doc: localDoc });
-      saveSyncCfg({
-        lastSync: Date.now(),
-        state: '已同步到电脑 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-      });
-      renderHome(); renderVault(); renderSettings();
-      if (!quiet) {
-        toast('已同步：本机 ' + merged.filter((x) => !x.deleted_at).length +
-          ' 条，电脑 ' + ((up && up.entries) || merged.length) + ' 条' +
-          (skipped ? '（跳过 ' + skipped + ' 条解不开的旧数据）' : ''));
-      }
-      return true;
-    } catch (e) {
-      saveSyncCfg({ state: '同步失败：' + e.message });
-      if (!quiet) toast(e.message);
-      return false;
-    }
-  }
-
-  /** 只从电脑拉回（电脑数据比手机新时用） */
-  async function pullFromPc() {
-    if (!S.key) { toast('请先解锁'); return false; }
-    try {
-      const res = await pcRequest('GET', '/api/phone/vault');
-      if (!res || !res.doc) { toast('电脑上还没有备份'); return false; }
-      const ok = await dialog({
-        title: '用电脑上的数据合并进手机？',
-        text: '会把电脑上那份合并进手机（同一条以更新时间较新的为准），不会丢数据。',
-        okText: '开始合并',
-      });
-      if (!ok) return false;
-      const remoteEntries = await decryptVault(res.doc);
-      const skipped = decryptFailures;
-      const merged = mergeEntries(S.entries, remoteEntries);
-      S.entries = merged;
-      await saveVault();
-      renderHome(); renderVault(); renderSettings();
-      toast('已从电脑合并：' + merged.filter((x) => !x.deleted_at).length + ' 条' +
-        (skipped ? '（跳过 ' + skipped + ' 条解不开的旧数据）' : ''));
-      return true;
-    } catch (e) {
-      toast(e.message);
-      return false;
-    }
-  }
-
-  async function testPc() {
-    try {
-      const info = await pcRequest('GET', '/api/phone/hello');
-      saveSyncCfg({ state: '已连接电脑（' + (info.app || '智慧工作') + ' v' + (info.version || '?') + '）' });
-      toast('连接正常');
-    } catch (e) {
-      saveSyncCfg({ state: '连接失败：' + e.message });
-      toast(e.message);
-    }
+  async function bumpView(kind, id, title) {
+    const key = kind + ':' + id;
+    const cur = S.stats.views[key] || { n: 0, t: 0 };
+    S.stats.views[key] = { n: cur.n + 1, t: Date.now(), kind, title: title || cur.title || '' };
+    try { await saveStats(); } catch (e) { /* 忽略 */ }
+    renderHome();
   }
 
   /* ------------------------------------------------------------------ 门槛页 */
@@ -358,7 +267,7 @@
     $('#gateCreate').hidden = mode !== 'create';
     $('#gateUnlock').hidden = mode !== 'unlock';
     if (mode === 'unlock') {
-      $('#gateSub').textContent = '输入主密码解锁手机里的密码库';
+      $('#gateSub').textContent = '输入主密码或刷脸解锁';
       setTimeout(() => $('#gUnlockPass').focus(), 160);
     } else {
       $('#gateSub').textContent = '第一次使用，先建一个只属于你的密码库';
@@ -385,14 +294,14 @@
       S.entries = [];
       await saveVault();
       await L.requestPersist();
+      await loadAllData();
       enterMain();
-      await dialog({
+      const wantFace = await dialog({
         title: '密码库已创建',
-        text: '数据存在手机的加密库里；我更新应用时不会动它。\n\n建议做两件事：\n' +
-          '1）浏览器菜单 →「添加到主屏幕」，以后像 App 一样打开，没网也能看；\n' +
-          '2）主密码记牢——它不上传，忘了就打不开数据。',
-        okText: '知道了',
+        text: '数据存在手机的加密库里；我更新应用不会动它。\n\n要不要开启「Face ID 解锁」？之后刷脸就能进，不用每次输主密码。',
+        okText: '开启 Face ID', cancelText: '以后再说',
       });
+      if (wantFace) await enableFace(true);
     } catch (e) {
       toast(e.message);
     } finally {
@@ -410,16 +319,16 @@
     try {
       const meta = await L.get('meta');
       if (!meta || !meta.salt) throw new Error('本机找不到密码库（可能被清理了），可尝试导入备份文件');
-      S.key = await C.deriveKey(pass, meta.salt);
+      const key = await C.deriveKey(pass, meta.salt);
       let ok = false;
       try {
-        ok = (await C.decryptText(S.key, meta.verifier)) === C.VERIFY_TEXT;
+        ok = (await C.decryptText(key, meta.verifier)) === C.VERIFY_TEXT;
       } catch (e) { ok = false; }
-      if (!ok) { S.key = null; throw new Error('主密码不对'); }
+      if (!ok) throw new Error('主密码不对');
+      S.key = key;
       S.salt = meta.salt;
-      const doc = await L.get('vault');
-      S.entries = doc ? await decryptVault(doc) : [];
       $('#gUnlockPass').value = '';
+      await loadAllData();
       enterMain();
       L.requestPersist();
     } catch (e) {
@@ -428,6 +337,12 @@
       btn.disabled = false;
       btn.textContent = '解锁';
     }
+  }
+
+  async function loadAllData() {
+    await loadVaultData();
+    await loadStats();
+    if (window.WorkCenter) await WorkCenter.init();
   }
 
   function enterMain() {
@@ -445,9 +360,14 @@
     if (!S.key) return;
     S.key = null;
     S.entries = [];
+    S.stats = { views: {} };
     S.revealed.clear();
     clearTimeout(S.lockTimer);
+    $('#page-work-detail').hidden = true;
+    $('#page-work-edit').hidden = true;
+    $('#searchOverlay').hidden = true;
     showGate('unlock');
+    refreshFaceButton();
     if (msg) toast(msg);
   }
 
@@ -455,20 +375,184 @@
     clearTimeout(S.lockTimer);
     const mins = Number(S.settings.lock_minutes || 0);
     if (!mins) return;
-    S.lockTimer = setTimeout(() => lockVault('已自动锁定，请重新输入主密码'), mins * 60000);
+    S.lockTimer = setTimeout(() => lockVault('已自动锁定，请重新解锁'), mins * 60000);
   }
 
-  /* ------------------------------------------------------------------ 页面 */
+  /* ------------------------------------------------------------------ Face ID（WebAuthn 便捷解锁） */
+  function b64url(buf) {
+    return C.b64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function fromB64url(s) {
+    const t = String(s).replace(/-/g, '+').replace(/_/g, '/');
+    const pad = t + '==='.slice((t.length + 3) % 4);
+    return C.unb64(pad);
+  }
+
+  function hostIsIp() {
+    return /^\d{1,3}(\.\d{1,3}){3}$/.test(location.hostname);
+  }
+
+  async function faceAvailable() {
+    try {
+      if (!window.PublicKeyCredential || !navigator.credentials) return false;
+      // Face ID/指纹这类认证器要求 https + 域名；用 IP（如 192.168.x.x）打开时系统不接受
+      if (hostIsIp()) return false;
+      if (PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      }
+      return false;
+    } catch (e) { return false; }
+  }
+
+  async function refreshFaceButton() {
+    const bio = await L.get('bio');
+    S.face = !!bio;
+    const btn = $('#gFaceBtn');
+    if (btn) btn.hidden = !bio;
+    const sw = $('#setFace');
+    if (sw) sw.checked = !!bio;
+    const hint = $('#faceHint');
+    if (hint) {
+      hint.textContent = bio
+        ? '已开启：解锁页可直接刷脸；主密码仍是最强钥匙'
+        : '开启后可直接刷脸进入，不用每次输主密码';
+    }
+  }
+
+  async function enableFace(askPassword) {
+    if (hostIsIp()) {
+      toast('Face ID 需要域名 + https 打开（IP 地址和 http 系统不允许）。请用部署好的网址，例如 https://xxx.github.io/…');
+      return false;
+    }
+    if (!(await faceAvailable())) {
+      toast('这台设备/浏览器不支持 Face ID 解锁');
+      return false;
+    }
+    let pass = null;
+    if (askPassword) {
+      pass = await dialog({
+        title: '开启 Face ID 解锁',
+        text: '请输入主密码确认。\nFace ID 只是本机的便捷门禁，主密码才是真正的钥匙。',
+        okText: '确认',
+        input: { placeholder: '主密码', type: 'password' },
+      });
+    } else {
+      pass = await dialog({
+        title: '开启 Face ID 解锁',
+        text: '请输入主密码确认。',
+        okText: '确认',
+        input: { placeholder: '主密码', type: 'password' },
+      });
+    }
+    if (!pass) return false;
+    const meta = await L.get('meta');
+    let ok = false;
+    try {
+      const check = await C.deriveKey(pass, meta.salt);
+      ok = (await C.decryptText(check, meta.verifier)) === C.VERIFY_TEXT;
+    } catch (e) { ok = false; }
+    if (!ok) { toast('主密码不对'); return false; }
+
+    try {
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          rp: { name: '智慧工作综合系统' },
+          user: {
+            id: crypto.getRandomValues(new Uint8Array(16)),
+            name: 'vault',
+            displayName: '我的密码库',
+          },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7 },
+            { type: 'public-key', alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'preferred',
+          },
+          timeout: 60000,
+          attestation: 'none',
+        },
+      });
+      if (!cred) throw new Error('没有拿到 Face ID 凭据');
+      const devKeyB64 = C.randomKeyB64();
+      const devKey = await C.importRawKey(devKeyB64);
+      const wrapped = await C.encryptText(devKey, pass);
+      await L.put('bio', {
+        v: 1, credId: b64url(cred.rawId), devKey: devKeyB64, wrapped,
+        created_at: nowText(),
+      });
+      await refreshFaceButton();
+      toast('已开启 Face ID 解锁');
+      return true;
+    } catch (e) {
+      toast('没有完成 Face ID 授权：' + (e.message || '已取消'));
+      await refreshFaceButton();
+      return false;
+    }
+  }
+
+  async function disableFace() {
+    await L.del('bio');
+    await refreshFaceButton();
+    toast('已关闭 Face ID 解锁');
+  }
+
+  async function unlockWithFace() {
+    const bio = await L.get('bio');
+    if (!bio) { toast('还没有开启 Face ID 解锁'); return; }
+    let assertion = null;
+    try {
+      assertion = await navigator.credentials.get({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{ id: fromB64url(bio.credId), type: 'public-key' }],
+          userVerification: 'required',
+          timeout: 60000,
+        },
+      });
+    } catch (e) {
+      toast('Face ID 没有通过（' + (e.message || '已取消') + '）');
+      return;
+    }
+    if (!assertion) return;
+    try {
+      const devKey = await C.importRawKey(bio.devKey);
+      const pass = await C.decryptText(devKey, bio.wrapped);
+      const meta = await L.get('meta');
+      const key = await C.deriveKey(pass, meta.salt);
+      const ok = (await C.decryptText(key, meta.verifier)) === C.VERIFY_TEXT;
+      if (!ok) throw new Error('凭据已失效');
+      S.key = key;
+      S.salt = meta.salt;
+      await loadAllData();
+      enterMain();
+      toast('已通过 Face ID 解锁');
+    } catch (e) {
+      toast('刷脸解锁失败，请用主密码：' + e.message);
+    }
+  }
+
+  /* ------------------------------------------------------------------ 页面切换 */
   function switchTab(tab) {
     S.tab = tab;
     $$('.page').forEach((p) => { p.hidden = p.dataset.page !== tab; });
     $$('.tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === tab));
+    if (tab !== 'work') {
+      $('#page-work-detail').hidden = true;
+      $('#page-work-edit').hidden = true;
+    }
     window.scrollTo({ top: 0 });
     if (tab === 'home') renderHome();
     if (tab === 'vault') renderVault();
+    if (tab === 'work' && window.WorkCenter) WorkCenter.render();
     if (tab === 'settings') renderSettings();
   }
 
+  /* ------------------------------------------------------------------ 首页 */
   function todayText() {
     const d = new Date();
     const w = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
@@ -488,6 +572,82 @@
   const active = () => S.entries.filter((e) => !e.deleted_at);
   const trashed = () => S.entries.filter((e) => !!e.deleted_at);
 
+  function freqList(limit) {
+    const rows = Object.keys(S.stats.views).map((key) => {
+      const v = S.stats.views[key] || {};
+      return {
+        key,
+        kind: v.kind || (key.indexOf('wk:') === 0 ? 'wk' : 'pw'),
+        id: key.slice(key.indexOf(':') + 1),
+        title: v.title || '（已删除）',
+        n: v.n || 0,
+        t: v.t || 0,
+      };
+    }).sort((a, b) => (b.n - a.n) || (b.t - a.t));
+    return limit ? rows.slice(0, limit) : rows;
+  }
+
+  function freqRowHtml(row, idx) {
+    const top = idx < 3 ? ' is-top' + (idx + 1) : '';
+    const typeText = row.kind === 'wk' ? '工作' : '密码';
+    return '' +
+      '<button class="freq-row' + top + '" data-freq="' + esc(row.key) + '" type="button">' +
+        '<span class="freq-rank">' + (idx + 1) + '</span>' +
+        '<span class="freq-main">' +
+          '<span class="freq-title">' + esc(row.title) + '</span>' +
+          '<span class="freq-type' + (row.kind === 'wk' ? ' is-work' : '') + '">' + typeText + '</span>' +
+        '</span>' +
+        '<span class="freq-count">' + row.n + '次</span>' +
+      '</button>';
+  }
+
+  function renderHome() {
+    $('#heroDate').textContent = todayText();
+    $('#heroSub').textContent = greeting();
+    $('#statPw').textContent = active().length;
+    $('#statWork').textContent = window.WorkCenter ? WorkCenter.total() : 0;
+
+    const rows = freqList(5);
+    const listEl = $('#homeFreqList');
+    const emptyEl = $('#homeFreqEmpty');
+    if (!rows.length) {
+      listEl.innerHTML = '';
+      emptyEl.hidden = false;
+    } else {
+      emptyEl.hidden = true;
+      listEl.innerHTML = rows.map(freqRowHtml).join('');
+    }
+  }
+
+  function openFreqAll() {
+    const rows = freqList(10);
+    const body = rows.length
+      ? '<div class="freq-list">' + rows.map(freqRowHtml).join('') + '</div>' +
+        '<p class="pane-hint">按浏览次数排序，最多显示 10 条；前三名做了高亮。</p>'
+      : '<p class="pane-empty">还没有浏览记录</p>';
+    $('#paneTitle').textContent = '经常浏览 · TOP10';
+    $('#paneBody').innerHTML = body;
+    $('#sheetMask').hidden = false;
+    $('#paneSheet').hidden = false;
+  }
+
+  function openFreqTarget(key) {
+    const kind = key.indexOf('wk:') === 0 ? 'wk' : 'pw';
+    const id = key.slice(key.indexOf(':') + 1);
+    $('#sheetMask').hidden = true;
+    $('#paneSheet').hidden = true;
+    if (kind === 'wk') {
+      switchTab('work');
+      if (window.WorkCenter) WorkCenter.focusItem(id);
+    } else {
+      const e = S.entries.find((x) => x.id === id && !x.deleted_at);
+      if (!e) { toast('这条密码已不存在'); return; }
+      switchTab('vault');
+      openDetail(id);
+    }
+  }
+
+  /* ------------------------------------------------------------------ 密码中心 */
   function sortEntries(list, mode) {
     const arr = list.slice();
     if (mode === 'name_asc') {
@@ -571,39 +731,8 @@
       '</article>';
   }
 
-  function renderHome() {
-    $('#heroDate').textContent = todayText();
-    $('#heroSub').textContent = greeting();
-    const list = active();
-    const today = new Date().toDateString();
-    const todayN = list.filter((e) => {
-      const d = new Date(String(e.updated_at).replace(' ', 'T'));
-      return !isNaN(d.getTime()) && d.toDateString() === today;
-    }).length;
-    $('#statTotal').textContent = list.length;
-    $('#statToday').textContent = todayN;
-    $('#syncState').textContent = S.sync.pcUrl && S.sync.lastSync ? '已连电脑' : '本机';
-
-    const q = S.home.q.trim();
-    const matched = sortEntries(list.filter((e) => matchQuery(e, q)), S.settings.sort);
-    const show = q ? matched : matched.slice(0, 5);
-    const listEl = $('#homeList'), emptyEl = $('#homeEmpty');
-    $('#homeListTitle').textContent = q ? '搜索结果（' + matched.length + '）' : '最近更新';
-    $('#homeMore').textContent = q ? '在密码中心查看 ›' : '全部 ›';
-    if (!show.length) {
-      listEl.innerHTML = '';
-      emptyEl.hidden = false;
-      $('#homeEmptyText').textContent = q
-        ? '没有找到包含「' + q + '」的密码'
-        : '还没有密码，点上面「快速添加密码」开始';
-    } else {
-      emptyEl.hidden = true;
-      listEl.innerHTML = show.map(cardHtml).join('');
-    }
-  }
-
   function renderVault() {
-    const q = S.vault.q.trim();
+    const q = (S.vault.q || '').trim();
     const matched = sortEntries(active().filter((e) => matchQuery(e, q)), S.vault.sort);
     $('#vaultMeta').textContent = q
       ? '「' + q + '」共 ' + matched.length + ' 条'
@@ -622,8 +751,8 @@
     });
   }
 
+  /* ------------------------------------------------------------------ 设置页 */
   async function renderSettings() {
-    // 用 setText 而不是直接取元素：某个元素万一被改名/删掉，也不会让整个设置页崩掉
     const setText = (sel, text) => {
       const el = $(sel);
       if (el) el.textContent = text;
@@ -644,6 +773,7 @@
     });
     setText('#pcUrlText', S.sync.pcUrl || '未设置');
     setText('#pcState', S.sync.state || '未连接电脑');
+    await refreshFaceButton();
     if (S.key) {
       let usageText = '';
       try {
@@ -659,7 +789,7 @@
     }
   }
 
-  /* ------------------------------------------------------------------ 弹层 */
+  /* ------------------------------------------------------------------ 弹层基础 */
   function openPane(title, html) {
     $('#paneTitle').textContent = title;
     $('#paneBody').innerHTML = html;
@@ -673,6 +803,7 @@
     $('#paneSheet').hidden = true;
   }
 
+  /* ------------------------------------------------------------------ 密码表单 */
   function openForm(entry) {
     S.sheetMode = entry ? 'edit' : 'add';
     S.editingId = entry ? entry.id : null;
@@ -766,6 +897,7 @@
         '<button class="btn btn--danger" data-act="delete" data-id="' + id + '">删除</button>' +
       '</div>' +
       '<p class="pane-hint">删除后进入「设置 → 最近删除」，随时可以找回。</p>');
+    bumpView('pw', id, e.name);
   }
 
   function openMenu(id) {
@@ -793,32 +925,16 @@
   async function doAction(act, id) {
     const e = findEntry(id);
     switch (act) {
-      case 'show-pw':
-        S.revealed.add(id);
-        repaint(id);
-        break;
-      case 'hide-pw':
-        S.revealed.delete(id);
-        repaint(id);
-        break;
-      case 'copy-account':
-        if (e) await copyText(e.account || '', '账号');
-        break;
+      case 'show-pw': S.revealed.add(id); repaint(id); break;
+      case 'hide-pw': S.revealed.delete(id); repaint(id); break;
+      case 'copy-account': if (e) await copyText(e.account || '', '账号'); break;
       case 'copy-pw':
         if (!e || !e.password) { toast('这条没有填写密码'); return; }
         await copyText(e.password, '密码');
         break;
-      case 'menu':
-        openMenu(id);
-        break;
-      case 'view':
-        closePane();
-        setTimeout(() => openDetail(id), 120);
-        break;
-      case 'edit':
-        closePane();
-        setTimeout(() => openForm(e), 150);
-        break;
+      case 'menu': openMenu(id); break;
+      case 'view': closePane(); setTimeout(() => openDetail(id), 120); break;
+      case 'edit': closePane(); setTimeout(() => openForm(e), 150); break;
       case 'delete': {
         if (!e) return;
         const ok = await dialog({
@@ -834,25 +950,23 @@
           await saveVault();
           S.revealed.delete(id);
           closePane();
-          renderHome();
-          renderVault();
-          renderSettings();
+          renderHome(); renderVault(); renderSettings();
           toast('已移到最近删除');
         } catch (err) { toast(err.message); }
         break;
       }
+      default: break;
     }
   }
 
   function repaint(id) {
-    renderHome();
     renderVault();
     if (!$('#paneSheet').hidden && ($('#paneTitle').textContent === '密码详情')) {
       openDetail(id);
     }
   }
 
-  /* ------------------------------------------------------------------ 最近删除 */
+  /* ------------------------------------------------------------------ 最近删除 / 备份 */
   function openTrash() {
     const items = trashed().sort((a, b) => String(b.deleted_at).localeCompare(String(a.deleted_at)));
     const body = items.length ? items.map((e) =>
@@ -915,14 +1029,6 @@
     }
   }
 
-  /* ------------------------------------------------------------------ 备份 */
-  function plainExport() {
-    return active().map((e) => ({
-      name: e.name, account: e.account, password: e.password,
-      note: e.note, created_at: e.created_at, updated_at: e.updated_at,
-    }));
-  }
-
   function download(name, text, mime) {
     const blob = new Blob([text], { type: mime || 'application/json;charset=utf-8' });
     const a = document.createElement('a');
@@ -933,9 +1039,23 @@
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   }
 
+  function exportPayload() {
+    return {
+      app: '智慧工作综合系统',
+      version: S.version,
+      exported_at: nowText(),
+      count: active().length,
+      passwords: active().map((e) => ({
+        name: e.name, account: e.account, password: e.password, note: e.note,
+        created_at: e.created_at, updated_at: e.updated_at,
+      })),
+      work: window.WorkCenter ? WorkCenter.exportDoc() : { categories: [], items: [] },
+    };
+  }
+
   function exportCsv() {
     const rows = [['名称', '账号', '密码', '备注', '创建时间', '最后编辑']];
-    plainExport().forEach((e) => rows.push([e.name, e.account, e.password, e.note, e.created_at, e.updated_at]));
+    active().forEach((e) => rows.push([e.name, e.account, e.password, e.note, e.created_at, e.updated_at]));
     const csv = rows.map((r) => r.map((c) => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
     download('passwords-' + Date.now() + '.csv', '\ufeff' + csv, 'text/csv;charset=utf-8');
   }
@@ -946,17 +1066,19 @@
       data = JSON.parse(await file.text());
     } catch (e) { toast('文件不是合法的 JSON'); return; }
     const items = Array.isArray(data) ? data : (Array.isArray(data.passwords) ? data.passwords : null);
-    if (!items) { toast('JSON 里没有 passwords 数组'); return; }
+    if (!items && !(data && data.work)) { toast('JSON 里没有可导入的数据'); return; }
     const ok = await dialog({
-      title: '导入 ' + items.length + ' 条',
-      text: '名称和账号都相同的条目会自动跳过，其余追加到当前密码库。',
+      title: '导入备份',
+      text: '将导入 ' + (items ? items.length : 0) + ' 条密码' +
+        (data && data.work && data.work.items ? '、' + data.work.items.length + ' 条工作资料' : '') +
+        '。\n名称与账号都相同的密码会自动跳过，工作资料按 id 去重。',
       okText: '开始导入',
     });
     if (!ok) return;
     const ts = nowText();
     let added = 0;
     let skipped = 0;
-    items.forEach((raw) => {
+    (items || []).forEach((raw) => {
       if (!raw || typeof raw !== 'object') { skipped++; return; }
       const name = String(raw.name || '').trim();
       if (!name) { skipped++; return; }
@@ -975,26 +1097,32 @@
       });
       added++;
     });
+    let workAdded = 0;
     try {
       await saveVault();
+      if (data && data.work && window.WorkCenter) {
+        workAdded = await WorkCenter.importInto(data.work);
+      }
       renderHome(); renderVault(); renderSettings();
-      toast('导入完成：新增 ' + added + ' 条，跳过 ' + skipped + ' 条');
+      if (window.WorkCenter) WorkCenter.render();
+      toast('导入完成：密码 +' + added + '，工作资料 +' + workAdded +
+        (skipped ? '，跳过 ' + skipped : ''));
     } catch (e) { toast(e.message); }
   }
 
   async function openSnapshots() {
-    const list = await L.listBackups();
-    if (!list.length) {
-      openPane('本机快照', '<p class="pane-empty">还没有快照（每次保存会自动留一份，最多 6 份）</p>');
-      return;
-    }
-    const body = list.map((b) =>
+    const list = await L.listBackups('vault');
+    const workList = await L.listBackups('work');
+    const rowHtml = (b, doc) =>
       '<div class="pane-row">' +
         '<span class="pane-row-main"><b>' + esc(b.at.replace('T', ' ').slice(0, 19)) + '</b>' +
-        '<i>含 ' + b.entries + ' 条数据</i></span>' +
+        '<i>' + (doc === 'work' ? '工作中心' : '密码') + ' · ' + b.entries + ' 条</i></span>' +
         '<button class="mini-btn" data-act="restore-snap" data-key="' + esc(b.key) + '">恢复</button>' +
-      '</div>').join('');
-    openPane('本机快照', body +
+      '</div>';
+    const body = (list.length ? '<p class="pane-title-sm">密码库快照</p>' + list.map((b) => rowHtml(b, 'vault')).join('') : '')
+      + (workList.length ? '<p class="pane-title-sm" style="margin-top:12px">工作中心快照</p>' +
+        workList.map((b) => rowHtml(b, 'work')).join('') : '');
+    openPane('本机快照', (body || '<p class="pane-empty">还没有快照</p>') +
       '<p class="pane-hint">每次保存都会自动留一份加密快照（最多 6 份），用来防手滑或浏览器异常。</p>');
   }
 
@@ -1008,45 +1136,22 @@
     try {
       const doc = await L.get(key);
       if (!doc) throw new Error('快照不存在');
-      await L.putWithBackup('vault', doc);
-      S.entries = await decryptVault(doc);
+      if (String(key).indexOf('bak:work:') === 0) {
+        await L.putWithBackup('work', doc);
+        if (window.WorkCenter) await WorkCenter.reload();
+      } else {
+        await L.putWithBackup('vault', doc);
+        await loadVaultData();
+      }
       closePane();
       renderHome(); renderVault(); renderSettings();
       toast('已恢复到该快照');
     } catch (e) { toast(e.message); }
   }
 
-  function openPcSettings() {
-    openPane('同步到电脑', '' +
-      '<p class="pane-hint">把加密后的整份数据同步到电脑（电脑只存密文，解不开）。\n' +
-      '手机和电脑要在同一 Wi-Fi；电脑上的「智慧工作综合系统」要开着。</p>' +
-      '<div class="detail-field"><div class="detail-field-label">电脑地址</div>' +
-      '<div class="detail-field-val" style="padding:6px 10px">' +
-      '<input id="pcUrlInput" type="text" inputmode="url" placeholder="http://192.168.3.4:8771" value="' +
-      esc(S.sync.pcUrl || '') + '" style="width:100%;border:0;background:none;font-size:13px"></div></div>' +
-      '<div class="detail-field"><div class="detail-field-label">访问令（电脑端「设置 → 远程访问」里复制）</div>' +
-      '<div class="detail-field-val" style="padding:6px 10px">' +
-      '<input id="pcTokenInput" type="text" autocomplete="off" placeholder="10 位访问令" value="' +
-      esc(S.sync.token || '') + '" style="width:100%;border:0;background:none;font-size:13px;' +
-      'font-family:ui-monospace,Consolas,monospace"></div></div>' +
-      '<div class="pane-actions">' +
-      '<button class="btn btn--ghost" data-act="pc-test">测试连接</button>' +
-      '<button class="btn btn--primary" data-act="pc-save">保存</button></div>' +
-      '<p class="pane-hint warn">如果本页面是 https 打开的，浏览器不允许连 http 的电脑地址。' +
-      '这种情况请填电脑的 https 隧道地址，或者直接在电脑上打开本页面。</p>');
-  }
-
-  async function savePcSettings() {
-    const url = (($('#pcUrlInput') || {}).value || '').trim();
-    const token = (($('#pcTokenInput') || {}).value || '').trim();
-    saveSyncCfg({ pcUrl: url, token });
-    closePane();
-    toast(url ? '已保存电脑地址' : '已清空电脑地址');
-  }
-
   function openChangePass() {
     openPane('修改主密码', '' +
-      '<p class="pane-hint">修改后会用新主密码重新加密整份数据并保存；主密码不上传。</p>' +
+      '<p class="pane-hint">修改后会用新主密码重新加密整份数据（密码与工作资料）；主密码不上传。</p>' +
       '<div class="detail-field"><div class="detail-field-label">当前主密码</div>' +
       '<div class="detail-field-val" style="padding:6px 10px">' +
       '<input id="cpOld" type="password" placeholder="当前主密码" style="width:100%;border:0;background:none;font-size:14px"></div></div>' +
@@ -1066,8 +1171,8 @@
     if (p1.length < 8) { toast('新主密码至少 8 位'); return; }
     if (p1 !== p2) { toast('两次输入不一致'); return; }
     try {
-      const testKey = await C.deriveKey(oldPass, S.salt);
       const meta = await L.get('meta');
+      const testKey = await C.deriveKey(oldPass, S.salt);
       let ok = false;
       try {
         ok = (await C.decryptText(testKey, meta.verifier)) === C.VERIFY_TEXT;
@@ -1081,8 +1186,12 @@
         created_at: (meta && meta.created_at) || new Date().toISOString(),
       });
       await saveVault();
+      await saveStats();
+      if (window.WorkCenter) await WorkCenter.persistAll();
+      if (S.face) await L.del('bio');       // 换钥匙后旧的刷脸凭据作废
+      await refreshFaceButton();
       closePane();
-      toast('主密码已修改');
+      toast('主密码已修改' + (S.face ? '，Face ID 需重新开启' : ''));
       renderSettings();
     } catch (e) {
       toast(e.message);
@@ -1092,13 +1201,12 @@
   async function wipeAll() {
     const ok = await dialog({
       title: '清空本机数据？',
-      text: '会删除手机上的密码库和所有快照，无法恢复。建议先「导出 JSON」备份。',
+      text: '会删除手机上的密码库、工作中心与所有快照，无法恢复。建议先「导出 JSON」备份。',
       okText: '确认清空', danger: true,
     });
     if (!ok) return;
     const sure = await dialog({
-      title: '再确认一次',
-      text: '真的要清空吗？清空后只能靠备份文件恢复。',
+      title: '再确认一次', text: '真的要清空吗？清空后只能靠备份文件恢复。',
       okText: '清空', danger: true,
     });
     if (!sure) return;
@@ -1106,9 +1214,197 @@
       await L.wipe();
       S.key = null;
       S.entries = [];
+      S.stats = { views: {} };
       showGate('create');
+      refreshFaceButton();
       toast('已清空本机数据');
     } catch (e) { toast(e.message); }
+  }
+
+  /* ------------------------------------------------------------------ 搜索浮层 */
+  function openSearch(mode) {
+    S.searchMode = mode === 'work' ? 'work' : 'home';
+    $('#soInput').placeholder = S.searchMode === 'work'
+      ? '在工作中心里搜索（标题 / 正文 / 分类）'
+      : '搜索全部内容：密码 + 工作资料';
+    $('#soInput').value = '';
+    $('#soList').innerHTML = '<p class="so-empty">输入关键词开始搜索（支持模糊）</p>';
+    $('#searchOverlay').hidden = false;
+    setTimeout(() => $('#soInput').focus(), 120);
+  }
+
+  function closeSearch() {
+    $('#searchOverlay').hidden = true;
+  }
+
+  function fuzzyMatch(text, q) {
+    const t = String(text || '').toLowerCase();
+    const k = String(q || '').toLowerCase().trim();
+    if (!k) return false;
+    if (t.includes(k)) return true;
+    let i = 0;
+    for (const ch of t) {
+      if (ch === k[i]) i++;
+      if (i >= k.length) return true;
+    }
+    return false;
+  }
+
+  function highlight(text, q) {
+    const t = String(text || '');
+    const k = String(q || '').trim();
+    if (!k) return esc(t);
+    const idx = t.toLowerCase().indexOf(k.toLowerCase());
+    if (idx < 0) return esc(t);
+    return esc(t.slice(0, idx)) + '<mark>' + esc(t.slice(idx, idx + k.length)) + '</mark>' +
+      esc(t.slice(idx + k.length));
+  }
+
+  let searchTimer = null;
+  function runSearch(q) {
+    const listEl = $('#soList');
+    const key = String(q || '').trim();
+    if (!key) {
+      listEl.innerHTML = '<p class="so-empty">输入关键词开始搜索（支持模糊）</p>';
+      return;
+    }
+    const pwRows = S.searchMode === 'work' ? [] : active()
+      .filter((e) => fuzzyMatch(e.name, key) || fuzzyMatch(e.account, key) || fuzzyMatch(e.note, key))
+      .slice(0, 30);
+    const workRows = window.WorkCenter ? WorkCenter.search(key).slice(0, 30) : [];
+    if (!pwRows.length && !workRows.length) {
+      listEl.innerHTML = '<p class="so-empty">没有找到包含「' + esc(key) + '」的内容</p>';
+      return;
+    }
+    const parts = [];
+    if (pwRows.length) {
+      parts.push('<p class="so-group-title">密码（' + pwRows.length + '）</p>');
+      parts.push(pwRows.map((e) =>
+        '<button class="so-row" data-jump="pw:' + esc(e.id) + '" type="button">' +
+          '<span class="so-badge">' + esc(badgeChar(e.name)) + '</span>' +
+          '<span class="so-main"><span class="so-title">' + highlight(e.name, key) + '</span>' +
+          '<span class="so-sub">' + (e.account ? highlight(e.account, key) : '密码条目') + '</span></span>' +
+        '</button>').join(''));
+    }
+    if (workRows.length) {
+      parts.push('<p class="so-group-title">工作资料（' + workRows.length + '）</p>');
+      parts.push(workRows.map((r) =>
+        '<button class="so-row" data-jump="wk:' + esc(r.id) + '" type="button">' +
+          '<span class="so-badge is-work">工</span>' +
+          '<span class="so-main"><span class="so-title">' + highlight(r.title, key) + '</span>' +
+          '<span class="so-sub">' + highlight(r.sub, key) + '</span></span>' +
+        '</button>').join(''));
+    }
+    listEl.innerHTML = parts.join('');
+  }
+
+  /* ------------------------------------------------------------------ 同步到电脑 */
+  function pcBase() {
+    let u = (S.sync.pcUrl || '').trim();
+    if (!u) return '';
+    if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+    return u.replace(/\/+$/, '');
+  }
+
+  function mixedContentBlocked() {
+    return location.protocol === 'https:' && /^http:/i.test(S.sync.pcUrl || '');
+  }
+
+  async function pcRequest(method, path, body) {
+    const base = pcBase();
+    if (!base) throw new Error('还没填电脑地址');
+    if (mixedContentBlocked()) {
+      throw new Error('当前页面是 https，浏览器会拦下对 http 的电脑请求：请把电脑地址改成 https 隧道地址，或直接在电脑上打开本页面');
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    let res;
+    try {
+      res = await fetch(base + path, {
+        method,
+        headers: Object.assign({ 'Content-Type': 'application/json' },
+          S.sync.token ? { 'X-Phone-Token': S.sync.token } : {}),
+        body: body ? JSON.stringify(body) : undefined,
+        signal: ctrl.signal,
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      throw new Error(e.name === 'AbortError' ? '连不上电脑（超时）' : '连不上电脑：' + e.message);
+    }
+    clearTimeout(timer);
+    let data = {};
+    try { data = await res.json(); } catch (e) { data = {}; }
+    if (!res.ok) throw new Error(data.error || ('电脑返回 ' + res.status));
+    return data;
+  }
+
+  async function syncToPc() {
+    if (!S.key) { toast('请先解锁'); return false; }
+    try {
+      saveSyncCfg({ state: '同步中…' });
+      await saveVault();
+      const localDoc = (await L.get('vault')) || { entries: [] };
+      const up = await pcRequest('POST', '/api/phone/vault', { doc: localDoc });
+      saveSyncCfg({
+        lastSync: Date.now(),
+        state: '已同步到电脑 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+      });
+      renderSettings();
+      toast('已同步：本机 ' + active().length + ' 条，电脑 ' + ((up && up.entries) || 0) + ' 条');
+      return true;
+    } catch (e) {
+      saveSyncCfg({ state: '同步失败：' + e.message });
+      toast(e.message);
+      return false;
+    }
+  }
+
+  async function pullFromPc() {
+    if (!S.key) { toast('请先解锁'); return false; }
+    try {
+      const res = await pcRequest('GET', '/api/phone/vault');
+      if (!res || !res.doc) { toast('电脑上还没有备份'); return false; }
+      const ok = await dialog({
+        title: '从电脑合并回来？',
+        text: '把电脑上那份合并进手机（同一条以更新时间较新的为准），不会丢数据。',
+        okText: '开始合并',
+      });
+      if (!ok) return false;
+      const rows = (res.doc.entries || []);
+      const map = new Map(S.entries.map((e) => [e.id, e]));
+      for (const r of rows) {
+        try {
+          const dec = await decryptEntry(r);
+          const old = map.get(dec.id);
+          if (!old || String(dec.updated_at) > String(old.updated_at)) map.set(dec.id, dec);
+        } catch (e) { /* 解不开（别人密码库的）跳过 */ }
+      }
+      S.entries = Array.from(map.values());
+      await saveVault();
+      saveSyncCfg({ lastSync: Date.now(), state: '已从电脑合并' });
+      renderHome(); renderVault(); renderSettings();
+      toast('已从电脑合并：' + active().length + ' 条');
+      return true;
+    } catch (e) {
+      toast(e.message);
+      return false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ 帮助 */
+  function openInstallHelp() {
+    openPane('添加到主屏幕（iPhone）', '' +
+      '<p class="pane-hint">当前页面是网页版。装到主屏幕后，会像 App 一样全屏打开，没网也能看（数据在手机本地）。</p>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>1. 用 Safari 打开本页</b>' +
+        '<i>必须 Safari；微信内置浏览器不支持添加到主屏幕</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>2. 点底部「分享」按钮</b>' +
+        '<i>就是那个方框带向上箭头的图标（在地址栏下方或底部工具栏）</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>3. 往下找到「添加到主屏幕」</b>' +
+        '<i>名字可以改成「智慧工作」，右上角点「添加」</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>4. 从主屏幕图标打开</b>' +
+        '<i>之后刷脸解锁（Face ID）在这个图标里更稳定</i></span></div>' +
+      '<p class="pane-hint warn">iPhone 16 Pro 屏幕较窄，界面已按 402 × 874 适配；' +
+      '如果显示偏大，可在「显示与阅读 → 字号」选「标准」。</p>');
   }
 
   /* ------------------------------------------------------------------ 事件 */
@@ -1122,30 +1418,31 @@
   }
 
   function bind() {
+    /* 门槛页 */
     $('#gpCreateBtn').addEventListener('click', doCreate);
     $('#gUnlockBtn').addEventListener('click', doUnlock);
+    $('#gFaceBtn').addEventListener('click', unlockWithFace);
     [['#gpNew2', doCreate], ['#gUnlockPass', doUnlock]].forEach(([sel, fn]) => {
       $(sel).addEventListener('keydown', (e) => { if (e.key === 'Enter') fn(); });
     });
 
+    /* 导航 */
     $$('.tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 
-    let t1 = null;
-    $('#homeSearch').addEventListener('input', (e) => {
-      S.home.q = e.target.value;
-      $('#homeSearchClear').hidden = !S.home.q;
-      clearTimeout(t1);
-      t1 = setTimeout(renderHome, 150);
+    /* 首页 */
+    $('#homeSearch').addEventListener('focus', () => {
+      $('#homeSearch').blur();
+      openSearch('home');
     });
-    $('#homeSearchClear').addEventListener('click', () => {
-      $('#homeSearch').value = '';
-      S.home.q = '';
-      $('#homeSearchClear').hidden = true;
-      renderHome();
-    });
-    $('#homeMore').addEventListener('click', () => switchTab('vault'));
+    $('#homeSearch').addEventListener('click', () => openSearch('home'));
     $('#btnQuickAdd').addEventListener('click', () => openForm(null));
+    $('#homeFreqMore').addEventListener('click', openFreqAll);
+    $('#homeFreqList').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-freq]');
+      if (row) openFreqTarget(row.dataset.freq);
+    });
 
+    /* 密码中心 */
     let t2 = null;
     $('#vaultSearch').addEventListener('input', (e) => {
       S.vault.q = e.target.value;
@@ -1166,6 +1463,7 @@
       renderVault();
     }));
 
+    /* 全局委托：卡片与弹层动作 */
     document.addEventListener('click', async (e) => {
       const el = e.target.closest('[data-act]');
       if (el) {
@@ -1190,19 +1488,6 @@
           await changePass();
           return;
         }
-        if (act === 'pc-test') {
-          e.preventDefault(); e.stopPropagation();
-          const url = (($('#pcUrlInput') || {}).value || '').trim();
-          const token = (($('#pcTokenInput') || {}).value || '').trim();
-          saveSyncCfg({ pcUrl: url, token });
-          await testPc();
-          return;
-        }
-        if (act === 'pc-save') {
-          e.preventDefault(); e.stopPropagation();
-          await savePcSettings();
-          return;
-        }
       }
       const card = e.target.closest('.pcard');
       if (card) {
@@ -1211,6 +1496,30 @@
       }
     });
 
+    /* 搜索浮层 */
+    $('#soCancel').addEventListener('click', closeSearch);
+    $('#soInput').addEventListener('input', (e) => {
+      const q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => runSearch(q), 140);
+    });
+    $('#soList').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-jump]');
+      if (!row) return;
+      const jump = row.dataset.jump;
+      const kind = jump.slice(0, 2);
+      const id = jump.slice(3);
+      closeSearch();
+      if (kind === 'wk') {
+        switchTab('work');
+        if (window.WorkCenter) WorkCenter.focusItem(id);
+      } else {
+        switchTab('vault');
+        openDetail(id);
+      }
+    });
+
+    /* 密码表单 */
     $('#formCancel').addEventListener('click', closeForm);
     $('#formClose').addEventListener('click', closeForm);
     $('#formSave').addEventListener('click', saveForm);
@@ -1230,13 +1539,15 @@
     $('#paneClose').addEventListener('click', closePane);
     $('#sheetMask').addEventListener('click', () => { closeForm(); closePane(); });
 
+    /* 设置项 */
     $('#setHidePassword').addEventListener('change', (e) => {
       saveSettings({ hide_password: e.target.checked });
-      renderHome(); renderVault();
+      renderVault();
     });
     $$('#segFont button').forEach((b) => b.addEventListener('click', () => {
       saveSettings({ font_scale: b.dataset.font });
-      renderHome(); renderVault();
+      renderVault();
+      if (window.WorkCenter) WorkCenter.render();
     }));
     $$('#segClip button').forEach((b) => b.addEventListener('click', () => {
       saveSettings({ clip_clear: Number(b.dataset.clip) });
@@ -1246,36 +1557,66 @@
       armLockTimer();
       toast(Number(b.dataset.lock) ? '自动锁定已设为 ' + b.dataset.lock + ' 分钟' : '已关闭自动锁定');
     }));
-
+    $('#setFace').addEventListener('change', async (e) => {
+      if (e.target.checked) {
+        const ok = await enableFace(false);
+        if (!ok) { e.target.checked = false; await refreshFaceButton(); }
+      } else {
+        await disableFace();
+      }
+    });
     $('#btnLock').addEventListener('click', () => lockVault('已锁定'));
     $('#btnChangePass').addEventListener('click', openChangePass);
     $('#btnSnapshots').addEventListener('click', openSnapshots);
+    $('#btnInstallHelp').addEventListener('click', openInstallHelp);
     $('#btnPersist').addEventListener('click', async () => {
       const ok = await L.requestPersist();
       toast(ok ? '已申请持久存储，系统不会随便清理数据' : '浏览器暂不支持持久化，建议定期导出备份');
       renderSettings();
     });
     $('#btnWipe').addEventListener('click', wipeAll);
-    $('#btnPcSettings').addEventListener('click', openPcSettings);
-    $('#btnSyncPc').addEventListener('click', () => syncToPc(false));
-    $('#btnPullPc').addEventListener('click', () => pullFromPc());
+    $('#btnSyncPc').addEventListener('click', syncToPc);
+    $('#btnPullPc').addEventListener('click', pullFromPc);
+    $('#btnPcSettings').addEventListener('click', () => {
+      openPane('同步到电脑', '' +
+        '<p class="pane-hint">把加密后的密码数据同步到电脑（电脑只存密文）。\n手机和电脑要在同一 Wi-Fi；电脑上的「智慧工作综合系统」要开着。</p>' +
+        '<div class="detail-field"><div class="detail-field-label">电脑地址</div>' +
+        '<div class="detail-field-val" style="padding:6px 10px">' +
+        '<input id="pcUrlInput" type="text" inputmode="url" placeholder="http://192.168.3.4:8771" value="' +
+        esc(S.sync.pcUrl || '') + '" style="width:100%;border:0;background:none;font-size:13px"></div></div>' +
+        '<div class="detail-field"><div class="detail-field-label">访问令（电脑端「设置 → 远程访问」里复制）</div>' +
+        '<div class="detail-field-val" style="padding:6px 10px">' +
+        '<input id="pcTokenInput" type="text" autocomplete="off" placeholder="10 位访问令" value="' +
+        esc(S.sync.token || '') + '" style="width:100%;border:0;background:none;font-size:13px;' +
+        'font-family:ui-monospace,Consolas,monospace"></div></div>' +
+        '<div class="pane-actions"><button class="btn btn--primary" data-act="pc-save">保存</button></div>');
+    });
+    $('#paneBody').addEventListener('click', (e) => {
+      const freq = e.target.closest('[data-freq]');
+      if (freq) { openFreqTarget(freq.dataset.freq); return; }
+      const btn = e.target.closest('[data-act="pc-save"]');
+      if (!btn) return;
+      const url = (($('#pcUrlInput') || {}).value || '').trim();
+      const token = (($('#pcTokenInput') || {}).value || '').trim();
+      saveSyncCfg({ pcUrl: url, token });
+      closePane();
+      toast(url ? '已保存电脑地址' : '已清空电脑地址');
+    });
 
+    /* 数据导出/导入 */
     $('#btnExportJson').addEventListener('click', async () => {
       const ok = await dialog({
-        title: '导出 JSON？',
-        text: '导出内容包含密码明文，请只保存在自己信任的位置（建议发到微信「文件传输助手」或存网盘私密目录）。',
+        title: '导出备份？',
+        text: '导出内容包含密码与工作资料明文，请保存在自己信任的位置（建议微信「文件传输助手」）。',
         okText: '下载',
       });
       if (!ok) return;
-      download('passwords-' + Date.now() + '.json', JSON.stringify({
-        app: '智慧工作综合系统', exported_at: nowText(),
-        count: plainExport().length, passwords: plainExport(),
-      }, null, 2));
+      download('zhihuigongzuo-' + Date.now() + '.json', JSON.stringify(exportPayload(), null, 2));
     });
     $('#btnExportCsv').addEventListener('click', async () => {
       const ok = await dialog({
         title: '导出 CSV？',
-        text: 'CSV 可用 Excel/WPS 打开，同样含密码明文，请妥善保管。',
+        text: 'CSV 只含密码条目，可用 Excel/WPS 打开，注意含明文。',
         okText: '下载',
       });
       if (ok) exportCsv();
@@ -1288,6 +1629,7 @@
     });
     $('#btnTrash').addEventListener('click', openTrash);
 
+    /* 活动 / 可见性 / 快捷键 */
     ['click', 'keydown', 'touchstart', 'scroll'].forEach((ev) =>
       document.addEventListener(ev, onActivity, { passive: true }));
     document.addEventListener('visibilitychange', () => {
@@ -1296,6 +1638,10 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!$('#dialogMask').hidden) return;
+      if (!$('#searchOverlay').hidden) { closeSearch(); return; }
+      if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; return; }
+      if (!$('#page-work-edit').hidden) return;
+      if (!$('#page-work-detail').hidden) { $('#page-work-detail').hidden = true; return; }
       closeForm(); closePane();
     });
 
@@ -1304,17 +1650,49 @@
     }
   }
 
+  /* ------------------------------------------------------------------ 供 work.js 使用 */
+  window.AppBridge = {
+    enc: (t) => C.encryptText(S.key, t),
+    dec: (b) => C.decryptText(S.key, b),
+    loadDoc: loadEncDoc,
+    saveDoc: saveEncDoc,
+    nowText, uid, esc, toast, dialog,
+    bumpView,
+    openSearch,
+    getEntries: () => active(),
+    openPassword: (id) => { switchTab('vault'); openDetail(id); },
+    onDataChanged: () => { renderHome(); renderSettings(); },
+    isLocked: () => !S.key,
+  };
+
   /* ------------------------------------------------------------------ 启动 */
+  async function detectPcMode() {
+    try {
+      const res = await fetch('api/health', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.app) {
+        S.onPc = true;
+        const group = $('#pcGroup');
+        if (group) group.hidden = true;
+        const note = $('#pcNote');
+        if (note) note.textContent = '当前页面就跑在这台电脑上，数据已在本机；不需要再同步到电脑。';
+      }
+    } catch (e) { /* 不是电脑版环境，正常 */ }
+  }
+
   async function boot() {
     loadSettings();
     applyFont();
     bind();
+    await detectPcMode();
     let has = false;
     try {
       has = await L.hasVault();
     } catch (e) {
       toast('本地存储不可用（无痕模式？），请用普通窗口打开');
     }
+    await refreshFaceButton();
     showGate(has ? 'unlock' : 'create');
   }
 
