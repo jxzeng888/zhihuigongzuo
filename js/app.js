@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '2.0.1';
+  const APP_VERSION = '2.0.2';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -1496,18 +1496,48 @@
     } catch (e) { return null; }
   }
 
+  function cmpVer(a, b) {
+    const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0);
+    const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) {
+      const d = (pa[i] || 0) - (pb[i] || 0);
+      if (d) return d > 0 ? 1 : -1;
+    }
+    return 0;
+  }
+
+  function evalUpdate(remote) {
+    const seen = localStorage.getItem(BUILD_KEY) || '';
+    const versionNewer = cmpVer(remote.version, APP_VERSION) > 0;
+    const builtChanged = !!seen && seen !== remote.built;
+    return { versionNewer, builtChanged, hasNew: versionNewer || builtChanged };
+  }
+
+  /* 启动时悄悄看一眼线上版本：发现更新就在设置里标记 + 提示一次 */
+  async function initUpdateWatch() {
+    const remote = await fetchRemoteBuild();
+    if (!remote) return;
+    const seen = localStorage.getItem(BUILD_KEY) || '';
+    const ev = evalUpdate(remote);
+    if (!seen) localStorage.setItem(BUILD_KEY, remote.built);   // 建立基线
+    updateInfo = { remote: remote.version || '', built: remote.built, hasNew: ev.hasNew };
+    renderSettings();
+    if (ev.hasNew) {
+      toast('发现新版本 v' + (remote.version || '?') + '，去「设置 → 关于 → 检查更新」升级');
+    }
+  }
+
   async function checkUpdate(silent) {
     const remote = await fetchRemoteBuild();
     if (!remote) {
       if (!silent) toast('检查失败：连不上网络，稍后再试');
       return { ok: false };
     }
-    const seen = localStorage.getItem(BUILD_KEY) || '';
-    const hasNew = !!seen && seen !== remote.built;
-    updateInfo = { remote: remote.version || '', built: remote.built, hasNew };
+    const ev = evalUpdate(remote);
+    updateInfo = { remote: remote.version || '', built: remote.built, hasNew: ev.hasNew };
     renderSettings();
     if (!silent) {
-      if (hasNew) {
+      if (ev.hasNew) {
         const yes = await dialog({
           title: '发现新版本',
           text: '当前版本 v' + S.version + '，线上版本 v' + (remote.version || '?') +
@@ -1518,10 +1548,8 @@
       } else {
         toast('已是最新版本 v' + S.version);
       }
-    } else if (hasNew) {
-      toast('发现新版本，可到「设置 → 关于 → 检查更新」升级');
     }
-    return { ok: true, hasNew };
+    return { ok: true, hasNew: ev.hasNew };
   }
 
   async function applyUpdate(remote) {
@@ -1741,6 +1769,7 @@
     $('#btnChangePass').addEventListener('click', openChangePass);
     $('#btnSnapshots').addEventListener('click', openSnapshots);
     $('#btnInstallHelp').addEventListener('click', openInstallHelp);
+    window.__hasUpdateBtn = true;   // 告诉 index.html：新版脚本已加载，兜底重载不用触发
     $('#btnCheckUpdate').addEventListener('click', () => checkUpdate(false));
     $('#btnClassic').addEventListener('click', () => { location.href = '/classic/'; });
     $('#btnPersist').addEventListener('click', async () => {
@@ -1820,6 +1849,14 @@
     });
 
     if ('serviceWorker' in navigator) {
+      // 新的 Service Worker 接管后，自动把旧页面刷一次（首次安装不刷）
+      let hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) { hadController = true; return; }
+        if (sessionStorage.getItem('dsw_reloaded')) return;
+        sessionStorage.setItem('dsw_reloaded', '1');
+        location.replace(location.pathname + '?u=' + Date.now());
+      });
       navigator.serviceWorker.register('sw.js').catch(() => { /* 离线不可用也不影响主功能 */ });
     }
   }
@@ -1871,6 +1908,7 @@
     }
     await refreshFaceButton();
     showGate(has ? 'unlock' : 'create');
+    initUpdateWatch();
   }
 
   if (document.readyState === 'loading') {
