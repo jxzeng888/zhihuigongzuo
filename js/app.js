@@ -1314,7 +1314,7 @@
     const base = pcBase();
     if (!base) throw new Error('还没填电脑地址');
     if (mixedContentBlocked()) {
-      throw new Error('当前页面是 https，浏览器会拦下对 http 的电脑请求：请把电脑地址改成 https 隧道地址，或直接在电脑上打开本页面');
+      throw new Error('当前页面是 https，浏览器会拦下对 http 电脑地址的请求。请改用：①电脑的 https 隧道地址；②或用「导出 JSON → 传到电脑 → 电脑导入」');
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
@@ -1343,14 +1343,23 @@
     try {
       saveSyncCfg({ state: '同步中…' });
       await saveVault();
-      const localDoc = (await L.get('vault')) || { entries: [] };
-      const up = await pcRequest('POST', '/api/phone/vault', { doc: localDoc });
+      const vault = (await L.get('vault')) || { entries: [] };
+      const meta = (await L.get('meta')) || {};
+      const work = await L.get('work');
+      const stats = await L.get('stats');
+      await pcRequest('POST', '/api/phone/vault', {
+        doc: vault,
+        meta: { salt: meta.salt, verifier: meta.verifier },
+        work: work || null,
+        stats: stats || null,
+      });
       saveSyncCfg({
         lastSync: Date.now(),
         state: '已同步到电脑 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
       });
       renderSettings();
-      toast('已同步：本机 ' + active().length + ' 条，电脑 ' + ((up && up.entries) || 0) + ' 条');
+      toast('已同步到电脑：密码 ' + active().length + ' 条' +
+        (window.WorkCenter ? '、工作资料 ' + WorkCenter.total() + ' 条' : ''));
       return true;
     } catch (e) {
       saveSyncCfg({ state: '同步失败：' + e.message });
@@ -1364,6 +1373,10 @@
     try {
       const res = await pcRequest('GET', '/api/phone/vault');
       if (!res || !res.doc) { toast('电脑上还没有备份'); return false; }
+      if (res.meta && res.meta.salt && S.salt && res.meta.salt !== S.salt) {
+        toast('电脑上这份备份属于另一套主密码 → 请在「新建密码库」页用「从电脑备份恢复」');
+        return false;
+      }
       const ok = await dialog({
         title: '从电脑合并回来？',
         text: '把电脑上那份合并进手机（同一条以更新时间较新的为准），不会丢数据。',
@@ -1388,6 +1401,75 @@
     } catch (e) {
       toast(e.message);
       return false;
+    }
+  }
+
+  /* 换手机 / 清了浏览器：在「新建密码库」页用电脑上的备份整份恢复 */
+  async function restoreFromPc() {
+    let url = (S.sync.pcUrl || '').trim();
+    if (!url) {
+      url = await dialog({
+        title: '从电脑备份恢复',
+        text: '先填电脑地址。\n同一 Wi-Fi 下可填局域网地址；如果你是用 https 网址打开本页的，必须填电脑的 https 隧道地址。',
+        okText: '下一步',
+        input: { placeholder: 'http://192.168.3.4:8771 或 https://xxx.trycloudflare.com' },
+      });
+      if (!url) return;
+    }
+    let token = (S.sync.token || '').trim();
+    if (!token) {
+      token = await dialog({
+        title: '访问令',
+        text: '在电脑端「设置 → 远程访问 → 访问令」里复制（10 位）。',
+        okText: '下一步',
+        input: { placeholder: '10 位访问令' },
+      });
+      if (!token) return;
+    }
+    saveSyncCfg({ pcUrl: url, token });
+    try {
+      S.sync.state = '正在连接电脑…';
+      renderSettings();
+      const res = await pcRequest('GET', '/api/phone/vault');
+      if (!res || !res.doc || !(res.doc.entries || []).length) {
+        toast('电脑上还没有备份，先在手机上点一次「立即同步到电脑」');
+        return;
+      }
+      if (!res.meta || !res.meta.salt) {
+        toast('这份备份是旧版格式（没有主密码盐），请在原来那台设备「导出 JSON」再导入');
+        return;
+      }
+      const pass = await dialog({
+        title: '输入主密码',
+        text: '要输原来那台手机设置的主密码（当初同步到电脑时用的那个）。',
+        okText: '解锁并恢复',
+        input: { placeholder: '主密码', type: 'password' },
+      });
+      if (!pass) return;
+      const key = await C.deriveKey(pass, res.meta.salt);
+      let okPass = false;
+      try {
+        okPass = (await C.decryptText(key, res.meta.verifier)) === C.VERIFY_TEXT;
+      } catch (e) { okPass = false; }
+      if (!okPass) { toast('主密码不对'); return; }
+      S.key = key;
+      S.salt = res.meta.salt;
+      await L.put('meta', {
+        v: 1, salt: res.meta.salt, verifier: res.meta.verifier, created_at: nowText(),
+      });
+      await L.putWithBackup('vault', res.doc);
+      if (res.work) await L.putWithBackup('work', res.work);
+      if (res.stats) await L.put('stats', res.stats);
+      await loadAllData();
+      await L.requestPersist();
+      enterMain();
+      saveSyncCfg({ lastSync: Date.now(), state: '已从电脑备份恢复' });
+      toast('已从电脑恢复：密码 ' + active().length + ' 条' +
+        (window.WorkCenter ? '、工作资料 ' + WorkCenter.total() + ' 条' : ''));
+    } catch (e) {
+      S.sync.state = '恢复失败：' + e.message;
+      renderSettings();
+      toast(e.message);
     }
   }
 
@@ -1420,6 +1502,7 @@
   function bind() {
     /* 门槛页 */
     $('#gpCreateBtn').addEventListener('click', doCreate);
+    $('#gpRestoreBtn').addEventListener('click', restoreFromPc);
     $('#gUnlockBtn').addEventListener('click', doUnlock);
     $('#gFaceBtn').addEventListener('click', unlockWithFace);
     [['#gpNew2', doCreate], ['#gUnlockPass', doUnlock]].forEach(([sel, fn]) => {
