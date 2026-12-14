@@ -2,31 +2,30 @@
 <html lang="zh-CN" data-font="normal">
 <head>
 <meta charset="utf-8">
-<title>智慧工作综合系统</title>
+<title>慧农活</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0B63F6">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="智慧工作">
+<meta name="apple-mobile-web-app-title" content="慧农活">
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css?v=2.0.4">
+<link rel="stylesheet" href="css/style.css?v=3.0.0">
 </head>
 <body>
 
 <div class="app" id="app">
 
-  <!-- ====================== 门槛页：新建 / 解锁 ====================== -->
+  <!-- ====================== 门槛页：新建 / 登录 ====================== -->
   <section class="gate" id="gate" hidden>
-    <div class="gate-head">
+    <div class="gate-brand">
       <span class="gate-logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5.2c0 4.1-2.9 7.4-7 8.8-4.1-1.4-7-4.7-7-8.8V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.1l2 2 3.6-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <img src="img/logo-src.png" alt="">
       </span>
-      <h1 id="gateTitle">智慧工作综合系统</h1>
-      <p id="gateSub">手机任何网络都能用，数据加密存在本机</p>
+      <h1>慧农活</h1>
     </div>
 
     <div class="gate-card" id="gateCreate" hidden>
@@ -40,24 +39,22 @@
         <span class="field-label">再输入一次</span>
         <input id="gpNew2" type="password" autocomplete="new-password" placeholder="重复输入">
       </label>
-      <button class="btn btn--primary btn--block" id="gpCreateBtn" type="button">创建我的密码库</button>
+      <button class="btn btn--primary btn--block" id="gpCreateBtn" type="button">创建我的密钥库</button>
       <button class="btn btn--ghost btn--block" id="gpRestoreBtn" type="button">从电脑备份恢复（换手机 / 清过浏览器）</button>
       <p class="gate-foot">数据存在手机浏览器里，和我以后更新应用无关；同网络时可选择同步到电脑。</p>
     </div>
 
     <div class="gate-card" id="gateUnlock" hidden>
-      <h2>解锁</h2>
-      <p class="gate-desc">输入主密码进入你的密码与工作资料</p>
+      <h2 class="gate-login-title">登录</h2>
       <label class="field">
-        <span class="field-label">主密码</span>
-        <input id="gUnlockPass" type="password" autocomplete="current-password" placeholder="输入主密码">
+        <input id="gUnlockPass" type="password" autocomplete="current-password" placeholder="">
       </label>
-      <button class="btn btn--primary btn--block" id="gUnlockBtn" type="button">解锁</button>
+      <button class="btn btn--primary btn--block" id="gUnlockBtn" type="button">登录</button>
       <button class="btn btn--ghost btn--block" id="gFaceBtn" type="button" hidden>
         <span class="face-ico" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="9.2" cy="10.4" r="1.15" fill="currentColor"/><circle cx="14.8" cy="10.4" r="1.15" fill="currentColor"/><path d="M9 15.2c.9.8 2 1.2 3 1.2s2.1-.4 3-1.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         </span>
-        Face ID 解锁
+        Face ID 登录
       </button>
     </div>
 
@@ -70,43 +67,45 @@
     <!-- ---------------- 首页 ---------------- -->
     <section class="page" id="page-home" data-page="home">
       <header class="hero">
-        <div class="hero-top">
-          <div class="hero-brand">
-            <span class="hero-logo" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M12 3l7 4v5.2c0 4.1-2.9 7.4-7 8.8-4.1-1.4-7-4.7-7-8.8V7l7-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 12.1l2 2 3.6-4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </span>
-            <div class="hero-brand-text">
-              <h1 class="one-line">智慧工作综合系统</h1>
-              <p id="heroSub">今天也要安全高效地工作</p>
-            </div>
-          </div>
-          <div class="hero-date" id="heroDate">--</div>
-        </div>
         <div class="search">
           <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-          <input id="homeSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索密码、工作资料（模糊搜索）" aria-label="搜索全部内容">
+          <input id="homeSearch" type="search" inputmode="search" autocomplete="off" placeholder="搜索密码、工作帖子" aria-label="搜索全部内容">
           <button class="search-clear" id="homeSearchClear" type="button" aria-label="清空搜索" hidden>×</button>
         </div>
-        <div class="hero-chips">
-          <div class="chip"><b id="statPw">0</b><span>密码</span></div>
-          <div class="chip"><b id="statWork">0</b><span>工作资料</span></div>
+        <div class="hero-acts">
+          <button class="hero-act" id="btnNewKey" type="button">
+            <span class="hero-act-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="8.2" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M11.8 12h8.4M17.2 12v3.2M19.9 12v2.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+            </span>
+            <span>记密钥</span>
+          </button>
+          <button class="hero-act" id="btnNewPost" type="button">
+            <span class="hero-act-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4.6 19.4h3.9L19 8.9a2 2 0 0 0 0-2.8l-1.1-1.1a2 2 0 0 0-2.8 0L4.6 15.5v3.9z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+            </span>
+            <span>发帖子</span>
+          </button>
+          <button class="hero-act" id="btnNewTodo" type="button">
+            <span class="hero-act-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4.6 7.2h3.2l1.5 1.5 2.6-2.6M4.6 14.2h3.2l1.5 1.5 2.6-2.6M13.4 7.4H20M13.4 14.4H20M13.4 19.2H20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+            <span>录待办</span>
+          </button>
         </div>
       </header>
       <main class="page-body">
-        <button class="quick-card" id="btnQuickAdd" type="button">
-          <span class="quick-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-          </span>
-          <span class="quick-text">
-            <b>快速添加密码</b>
-            <i>名称、账号、密码，十秒记下来</i>
-          </span>
-          <svg class="quick-caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <div class="section-head">
+          <h2>我的待办</h2>
+          <button class="section-more" id="homeTodoMore" type="button">更多 ›</button>
+        </div>
+        <div class="mini-todo" id="homeTodoList"></div>
+        <div class="empty empty--mini" id="homeTodoEmpty" hidden>
+          <p>没有待传达 / 待办理的事项，点上面「录待办」登记</p>
+        </div>
 
         <div class="section-head">
-          <h2>经常浏览</h2>
-          <button class="section-more" id="homeFreqMore" type="button">全部 ›</button>
+          <h2 class="has-ico"><img class="s-ico" src="img/hot.png" alt="">浏览热榜</h2>
+          <button class="section-more" id="homeFreqMore" type="button">更多 ›</button>
         </div>
         <div class="freq-list" id="homeFreqList"></div>
         <div class="empty" id="homeFreqEmpty" hidden>
@@ -119,16 +118,17 @@
             <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
             <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
           </svg>
-          <p>还没有浏览记录，点开密码或工作资料后这里会出现「经常浏览」</p>
+          <p>还没有浏览记录，点开密码或工作帖子后这里会出现「浏览热榜」</p>
         </div>
       </main>
     </section>
 
-    <!-- ---------------- 密码中心 ---------------- -->
+    <!-- ---------------- 密钥库 ---------------- -->
     <section class="page" id="page-vault" data-page="vault" hidden>
-      <header class="page-head">
+      <header class="page-head page-head--center">
         <div class="page-head-row">
-          <h1>密码中心</h1>
+          <span class="head-slot"></span>
+          <h1>密钥库</h1>
           <button class="round-btn" id="btnAddFromVault" type="button" aria-label="添加密码">
             <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
           </button>
@@ -163,17 +163,15 @@
       </main>
     </section>
 
-    <!-- ---------------- 工作中心 ---------------- -->
+    <!-- ---------------- 工作响应 ---------------- -->
     <section class="page page--work" id="page-work" data-page="work" hidden>
-      <header class="page-head work-head">
+      <header class="page-head page-head--center work-head">
         <div class="page-head-row">
-          <h1>工作中心</h1>
+          <span class="head-slot"></span>
+          <h1>工作响应</h1>
           <div class="head-actions">
-            <button class="icon-round" id="btnWorkSearch" type="button" aria-label="搜索工作资料">
+            <button class="icon-round" id="btnWorkSearch" type="button" aria-label="搜索工作帖子">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-            </button>
-            <button class="round-btn" id="btnWorkAdd" type="button" aria-label="添加">
-              <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
             </button>
           </div>
         </div>
@@ -181,7 +179,9 @@
       <main class="work-body">
         <aside class="rail">
           <div class="rail-scroll" id="workRail"></div>
-          <button class="rail-edit" id="btnRailEdit" type="button">编辑</button>
+          <button class="rail-edit" id="btnRailEdit" type="button">
+            <img class="rail-edit-ico" src="img/adjust.png" alt=""><span id="railEditText">编辑</span>
+          </button>
         </aside>
         <div class="work-list" id="workListWrap">
           <div class="work-cards" id="workCards"></div>
@@ -195,16 +195,57 @@
               <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
               <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
             </svg>
-            <p id="workEmptyText">这个分类还没有内容，点右上角 ＋ 新增内容</p>
+            <p id="workEmptyText">这个标签下还没有帖子，点下方 ＋ 发布新帖</p>
           </div>
+          <button class="work-fab" id="btnWorkFab" type="button" aria-label="新增标签 / 发布新帖">
+            <svg viewBox="0 0 24 24"><path d="M12 5.2v13.6M5.2 12h13.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+      </main>
+    </section>
+
+    <!-- ---------------- 待办事项 ---------------- -->
+    <section class="page" id="page-todo" data-page="todo" hidden>
+      <header class="page-head page-head--center">
+        <div class="page-head-row">
+          <span class="head-slot"></span>
+          <h1>待办事项</h1>
+          <button class="round-btn" id="btnTodoAdd" type="button" aria-label="添加待办事项">
+            <svg viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+        <div class="seg seg--tabs" id="todoSeg" role="tablist" aria-label="待办分类">
+          <button type="button" data-scope="active" class="is-active" role="tab">受理中</button>
+          <button type="button" data-scope="done" role="tab">已办结</button>
+          <button type="button" data-scope="moved" role="tab">已转办</button>
+          <button type="button" data-scope="all" role="tab">全部</button>
+        </div>
+      </header>
+      <main class="page-body page-body--list">
+        <div class="todo-list" id="todoList"></div>
+        <div class="empty" id="todoEmpty" hidden>
+          <svg viewBox="0 0 120 104" aria-hidden="true">
+            <rect x="8" y="18" width="104" height="70" rx="15" fill="#EAF2FF"/>
+            <rect x="21" y="31" width="30" height="7" rx="3.5" fill="#BCD3F8"/>
+            <rect x="21" y="45" width="54" height="6" rx="3" fill="#D6E4FB"/>
+            <rect x="21" y="57" width="42" height="6" rx="3" fill="#D6E4FB"/>
+            <circle cx="90" cy="66" r="18" fill="#0B63F6" opacity=".12"/>
+            <circle cx="90" cy="66" r="13" fill="#0B63F6"/>
+            <path d="M90 60.4v11.2M84.4 66h11.2" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+          <p id="todoEmptyText">还没有待办事项，点右上角 ＋ 登记</p>
         </div>
       </main>
     </section>
 
     <!-- ---------------- 设置 ---------------- -->
     <section class="page" id="page-settings" data-page="settings" hidden>
-      <header class="page-head">
-        <div class="page-head-row"><h1>设置</h1></div>
+      <header class="page-head page-head--center">
+        <div class="page-head-row">
+          <span class="head-slot"></span>
+          <h1>设置</h1>
+          <span class="head-slot"></span>
+        </div>
       </header>
       <main class="page-body page-body--list">
 
@@ -214,7 +255,7 @@
             <div class="row-main"><b>电脑同步状态</b><i id="pcState">未连接电脑</i></div>
           </div>
           <button class="row row--tap" id="btnSyncPc" type="button">
-            <div class="row-main"><b>立即同步到电脑</b><i>把加密数据推到电脑，并合并电脑上的改动</i></div>
+            <div class="row-main"><b>立即同步到电脑</b><i>把加密数据推到电脑（帖子里的图片会一起备份）</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnPullPc" type="button">
@@ -246,7 +287,7 @@
         <h2 class="group-title">安全</h2>
         <div class="group">
           <div class="row">
-            <div class="row-main"><b>Face ID 解锁</b><i id="faceHint">开启后可直接刷脸进入，不用每次输主密码</i></div>
+            <div class="row-main"><b>Face ID 登录</b><i id="faceHint">开启后可直接刷脸进入，不用每次输主密码</i></div>
             <label class="switch"><input type="checkbox" id="setFace"><span class="track"></span></label>
           </div>
           <div class="row row--stack">
@@ -259,7 +300,7 @@
             </div>
           </div>
           <div class="row row--stack">
-            <div class="row-main"><b>自动锁定</b><i>离开多久后要求重新解锁</i></div>
+            <div class="row-main"><b>自动锁定</b><i>离开多久后要求重新登录</i></div>
             <div class="seg seg--sm" id="segLock">
               <button type="button" data-lock="1">1 分钟</button>
               <button type="button" data-lock="5">5 分钟</button>
@@ -272,7 +313,7 @@
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnLock" type="button">
-            <div class="row-main"><b>立即锁定</b><i>锁定后需要重新解锁</i></div>
+            <div class="row-main"><b>立即锁定</b><i>锁定后需要重新登录</i></div>
             <span class="row-caret">›</span>
           </button>
         </div>
@@ -288,7 +329,7 @@
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnExportJson" type="button">
-            <div class="row-main"><b>导出 JSON</b><i>含密码与工作资料明文，请自行妥善保管</i></div>
+            <div class="row-main"><b>导出 JSON</b><i>含密码、帖子与待办明文，请自行妥善保管</i></div>
             <span class="row-caret">›</span>
           </button>
           <button class="row row--tap" id="btnExportCsv" type="button">
@@ -332,19 +373,23 @@
       </main>
     </section>
 
-    <!-- ---------------- 底部导航（四项） ---------------- -->
+    <!-- ---------------- 底部导航（五项） ---------------- -->
     <nav class="tabbar" id="tabbar">
       <button class="tab is-active" data-tab="home" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.6L12 4l8 6.6V19a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 19v-8.4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.6 20.4v-5.2h4.8v5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
         <span>首页</span>
       </button>
       <button class="tab" data-tab="vault" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.2" y="9.6" width="15.6" height="10.6" rx="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 9.6V7.4a4 4 0 0 1 8 0v2.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="14.9" r="1.5" fill="currentColor"/></svg>
-        <span>密码中心</span>
+        <img class="tab-ico" src="img/nav-key.png" alt="">
+        <span>密钥库</span>
       </button>
       <button class="tab" data-tab="work" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="7.6" width="17.2" height="12" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.2 7.6V6.2A1.6 1.6 0 0 1 10.8 4.6h2.4a1.6 1.6 0 0 1 1.6 1.6v1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.4 12.4h17.2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span>工作中心</span>
+        <span>工作响应</span>
+      </button>
+      <button class="tab" data-tab="todo" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4.4" width="16" height="15.6" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.6 9.4l1.5 1.5 2.4-2.4M7.6 15.4l1.5 1.5 2.4-2.4M13.6 9.8h3.6M13.6 15.8h3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>待办事项</span>
       </button>
       <button class="tab" data-tab="settings" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 3.6h2.2a1.5 1.5 0 0 1 1.5 1.32l.14 1.18c.5.17.96.42 1.38.72l1.1-.46a1.5 1.5 0 0 1 1.87.63l1.1 1.9a1.5 1.5 0 0 1-.37 1.94l-.93.72a6.3 6.3 0 0 1 0 1.58l.93.72a1.5 1.5 0 0 1 .37 1.94l-1.1 1.9a1.5 1.5 0 0 1-1.87.63l-1.1-.46c-.42.3-.88.55-1.38.72l-.14 1.18a1.5 1.5 0 0 1-1.5 1.32h-2.2a1.5 1.5 0 0 1-1.5-1.32l-.14-1.18a6.3 6.3 0 0 1-1.38-.72l-1.1.46a1.5 1.5 0 0 1-1.87-.63l-1.1-1.9a1.5 1.5 0 0 1 .37-1.94l.93-.72a6.3 6.3 0 0 1 0-1.58l-.93-.72a1.5 1.5 0 0 1-.37-1.94l1.1-1.9a1.5 1.5 0 0 1 1.87-.63l1.1.46c.42-.3.88-.55 1.38-.72l.14-1.18a1.5 1.5 0 0 1 1.5-1.32z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -353,23 +398,31 @@
     </nav>
   </div>
 
-  <!-- ====================== 工作中心：卡片详情（整页覆盖） ====================== -->
+  <!-- ====================== 帖子详情（整页覆盖） ====================== -->
   <section class="overlay-page" id="page-work-detail" hidden>
     <header class="ov-head">
       <button class="ov-back" id="wdBack" type="button" aria-label="返回">
         <svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <h1 id="wdTitle">标题</h1>
+      <h1 id="wdHeadTitle" class="one-line">帖子</h1>
       <button class="ov-action" id="wdEdit" type="button">编辑</button>
     </header>
-    <div class="img-strip" id="wdImages">
+    <div class="img-strip img-strip--post" id="wdImages">
       <div class="strip-track" id="wdStrip"></div>
       <span class="img-badge" id="wdBadge" hidden>1/1</span>
     </div>
-    <article class="body-scroll rt-view" id="wdBody"></article>
+    <article class="body-scroll post-view" id="wdBody">
+      <h2 class="post-title" id="wdTitle">标题</h2>
+      <div class="post-meta">
+        <span id="wdPub">发布：--</span>
+        <span id="wdSeen">上一次浏览：--</span>
+      </div>
+      <div class="post-text rt-view" id="wdText"></div>
+      <div class="post-files" id="wdFiles" hidden></div>
+    </article>
   </section>
 
-  <!-- ====================== 工作中心：编辑页（整页覆盖） ====================== -->
+  <!-- ====================== 发布新帖（整页覆盖） ====================== -->
   <section class="overlay-page" id="page-work-edit" hidden>
     <header class="ov-head">
       <button class="ov-back" id="weBack" type="button" aria-label="返回">
@@ -381,31 +434,37 @@
     <div class="img-strip edit-strip" id="weImages">
       <div class="strip-track" id="weStrip"></div>
     </div>
+    <div class="file-zone" id="weFileZone">
+      <div class="file-zone-head">
+        <b>文件</b>
+        <button class="mini-btn" id="btnAddFile" type="button">＋ 上传文件</button>
+      </div>
+      <div class="file-list" id="weFiles"></div>
+    </div>
     <div class="rt-toolbar" id="weToolbar">
-      <button type="button" data-cmd="size-down" aria-label="缩小字体">
-        <svg viewBox="0 0 24 24"><path d="M4 17l4-10 4 10M5.4 13.6h5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 15v-6M13.4 12.4 16 9l2.6 3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button type="button" data-cmd="size-up" aria-label="放大字体">
-        <svg viewBox="0 0 24 24"><path d="M4 17l4-10 4 10M5.4 13.6h5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15.4 12.6h5.2M18 10v5.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+      <button type="button" data-cmd="size" aria-label="字号">
+        <span class="tb-size">字号</span>
       </button>
       <button type="button" data-cmd="bold" aria-label="加粗"><b class="tb-b">B</b></button>
       <button type="button" data-cmd="italic" aria-label="斜体"><i class="tb-i">I</i></button>
       <button type="button" data-cmd="underline" aria-label="下划线"><u class="tb-u">U</u></button>
-      <button type="button" data-cmd="color-y" aria-label="黄色标注"><span class="tb-dot" style="background:#F2B441"></span></button>
-      <button type="button" data-cmd="color-r" aria-label="红色文字"><span class="tb-dot" style="background:#F04438"></span></button>
+      <button type="button" data-cmd="color" aria-label="字体颜色">
+        <span class="tb-color"><i class="tb-dot" id="tbColorDot" style="background:#10203A"></i><span class="tb-a">A</span></span>
+      </button>
+      <button type="button" data-cmd="mark" aria-label="高亮标注"><span class="tb-dot" style="background:#FFE9A6"></span></button>
       <button type="button" data-cmd="ul" aria-label="项目符号">•—</button>
       <button type="button" data-cmd="ol" aria-label="编号">1.</button>
       <button type="button" data-cmd="clear" aria-label="清除格式">A⌫</button>
     </div>
-    <article class="body-scroll rt-edit" id="weBody" contenteditable="true" data-ph="在这里写正文……"></article>
+    <article class="body-scroll rt-edit" id="weBody" contenteditable="true" data-ph="写点正文……"></article>
   </section>
 
-  <!-- ====================== 搜索浮层（首页 & 工作中心共用） ====================== -->
+  <!-- ====================== 搜索浮层（首页 & 工作响应共用） ====================== -->
   <div class="search-overlay" id="searchOverlay" hidden>
     <div class="so-head">
       <div class="search search--light so-input">
         <svg class="search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M16.2 16.2L21 21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <input id="soInput" type="search" inputmode="search" autocomplete="off" placeholder="输入关键词，模糊搜索" aria-label="搜索">
+        <input id="soInput" type="search" inputmode="search" autocomplete="off" placeholder="搜索密码、工作帖子" aria-label="搜索">
       </div>
       <button class="so-cancel" id="soCancel" type="button">取消</button>
     </div>
@@ -424,7 +483,7 @@
   <div class="sheet" id="formSheet" hidden role="dialog" aria-modal="true" aria-labelledby="formTitle">
     <div class="sheet-grab"></div>
     <div class="sheet-head">
-      <h2 id="formTitle">快速添加密码</h2>
+      <h2 id="formTitle">登记密钥</h2>
       <button class="sheet-close" id="formClose" type="button" aria-label="关闭">×</button>
     </div>
     <div class="sheet-body">
@@ -473,6 +532,7 @@
     <div class="dialog" role="alertdialog" aria-modal="true">
       <h2 id="dialogTitle">提示</h2>
       <p id="dialogText"></p>
+      <div class="dialog-fields" id="dialogFields" hidden></div>
       <div class="dialog-actions">
         <button class="btn btn--ghost" id="dialogCancel" type="button">取消</button>
         <button class="btn btn--primary" id="dialogOk" type="button">确定</button>
@@ -483,11 +543,13 @@
   <div class="toast" id="toast" hidden></div>
   <input type="file" id="importFile" accept="application/json,.json" hidden>
   <input type="file" id="imageFile" accept="image/*" multiple hidden>
+  <input type="file" id="docFile" multiple hidden>
 </div>
 
-<script src="js/crypto.js?v=2.0.4"></script>
-<script src="js/local.js?v=2.0.4"></script>
-<script src="js/work.js?v=2.0.4"></script>
-<script src="js/app.js?v=2.0.4"></script>
+<script src="js/crypto.js?v=3.0.0"></script>
+<script src="js/local.js?v=3.0.0"></script>
+<script src="js/work.js?v=3.0.0"></script>
+<script src="js/todo.js?v=3.0.0"></script>
+<script src="js/app.js?v=3.0.0"></script>
 </body>
 </html>
