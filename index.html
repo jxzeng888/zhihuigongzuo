@@ -13,7 +13,7 @@
 <link rel="icon" href="favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=2.0.2">
 </head>
 <body>
 
@@ -312,7 +312,8 @@
         <h2 class="group-title">关于</h2>
         <div class="group">
           <div class="row"><div class="row-main"><b>版本号</b></div><span class="row-value" id="aboutVersion">--</span></div>
-          <button class="row row--tap" id="btnCheckUpdate" type="button">
+          <button class="row row--tap" id="btnCheckUpdate" type="button"
+                  onclick="if(!window.__hasUpdateBtn){location.replace(location.pathname+'?u='+Date.now())}">
             <div class="row-main"><b>检查更新</b><i id="updateHint">点一下看看线上有没有新版本</i></div>
             <span class="row-caret">›</span>
           </button>
@@ -484,9 +485,9 @@
   <input type="file" id="imageFile" accept="image/*" multiple hidden>
 </div>
 
-<script src="js/crypto.js"></script>
-<script src="js/local.js"></script>
-<script src="js/work.js"></script>
-<script src="js/app.js"></script>
+<script src="js/crypto.js?v=2.0.2"></script>
+<script src="js/local.js?v=2.0.2"></script>
+<script src="js/work.js?v=2.0.2"></script>
+<script src="js/app.js?v=2.0.2"></script>
 </body>
 </html>
