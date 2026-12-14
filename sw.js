@@ -54,6 +54,12 @@ self.addEventListener('fetch', (event) => {
   // version.json 永远直连（它是"有没有新版本"的判断依据，不能被缓存骗了）
   if (url.pathname.endsWith('version.json')) return;
 
+  // 同步接口（/api/...）也绝对不能被接管：
+  // 下面这段会把请求重新构造一遍（new Request(url, {...})），
+  // 那样会把 X-Phone-Token 这个头丢掉 → 电脑只会回 401「访问令不对」。
+  // 手机版页面跑在电脑上（/ 或 /phone/）时正好是同源的，必须放行。
+  if (url.pathname.indexOf('/api/') === 0) return;
+
   // 统一策略：先联网拿最新版，断网时再用缓存 → 没网也能打开。
   // 两个坑（都踩过）：
   // 1) GitHub Pages 给网页文件设了 10 分钟缓存，不绕开就会出现
