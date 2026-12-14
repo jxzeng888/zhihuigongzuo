@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '2.0.4';
+  const APP_VERSION = '3.0.0';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -40,7 +40,7 @@
     entries: [],
     key: null,
     salt: '',
-    stats: { views: {} },
+    stats: { views: {}, searches: {}, history: [] },
     tab: 'home',
     vault: { q: '', sort: 'updated_desc' },
     saveState: '本机已保存',
@@ -122,6 +122,23 @@
           'font-size:14.5px">'
         : '';
       textEl.innerHTML = esc(opt.text || '').replace(/\n/g, '<br>') + inputHtml;
+      // 3.0.0：支持一组输入框（改标签名之类，原名称 + 新名称）
+      const fieldsEl = $('#dialogFields');
+      if (fieldsEl) {
+        const fields = Array.isArray(opt.fields) ? opt.fields : [];
+        if (fields.length) {
+          fieldsEl.hidden = false;
+          fieldsEl.innerHTML = fields.map((f, i) =>
+            '<label><span>' + esc(f.label || '') + '</span>' +
+            '<input data-fk="' + esc(f.key || ('f' + i)) + '" type="' + (f.type || 'text') +
+            '" value="' + esc(f.value == null ? '' : f.value) +
+            '" placeholder="' + esc(f.placeholder || '') + '" maxlength="' + (f.maxlength || 40) + '"' +
+            (f.readonly ? ' readonly' : '') + '></label>').join('');
+        } else {
+          fieldsEl.hidden = true;
+          fieldsEl.innerHTML = '';
+        }
+      }
       okBtn.textContent = opt.okText || '确定';
       cancelBtn.textContent = opt.cancelText || '取消';
       okBtn.className = 'btn ' + (opt.danger ? 'btn--danger' : 'btn--primary');
@@ -132,6 +149,17 @@
         resolve(v);
       };
       okBtn.onclick = () => {
+        const fields = Array.isArray(opt.fields) ? opt.fields : [];
+        if (fields.length) {
+          const out = {};
+          Array.from(fieldsEl.querySelectorAll('input')).forEach((box) => {
+            out[box.dataset.fk] = box.value.trim();
+          });
+          const firstKey = fields[0].key || 'f0';
+          if (!out[firstKey]) { toast('请填写' + (fields[0].label || '内容')); return; }
+          done(out);
+          return;
+        }
         if (opt.input) {
           const box = $('#dialogInput');
           const v = box ? box.value.trim() : '';
@@ -141,7 +169,12 @@
       };
       cancelBtn.onclick = () => done(false);
       mask.onclick = (e) => { if (e.target === mask) done(false); };
-      if (opt.input) setTimeout(() => { const b = $('#dialogInput'); if (b) b.focus(); }, 80);
+      if (Array.isArray(opt.fields) && opt.fields.length) {
+        setTimeout(() => {
+          const b = fieldsEl.querySelector('input');
+          if (b) { b.focus(); b.select(); }
+        }, 90);
+      } else if (opt.input) setTimeout(() => { const b = $('#dialogInput'); if (b) b.focus(); }, 80);
     });
   }
 
@@ -246,6 +279,8 @@
   async function loadStats() {
     const doc = await loadEncDoc('stats');
     S.stats = (doc && doc.views) ? doc : { views: {} };
+    if (!S.stats.searches) S.stats.searches = {};
+    if (!Array.isArray(S.stats.history)) S.stats.history = [];
   }
 
   async function saveStats() {
@@ -267,10 +302,8 @@
     $('#gateCreate').hidden = mode !== 'create';
     $('#gateUnlock').hidden = mode !== 'unlock';
     if (mode === 'unlock') {
-      $('#gateSub').textContent = '输入主密码或刷脸解锁';
       setTimeout(() => $('#gUnlockPass').focus(), 160);
     } else {
-      $('#gateSub').textContent = '第一次使用，先建一个只属于你的密码库';
       setTimeout(() => $('#gpNew').focus(), 160);
     }
   }
@@ -298,7 +331,7 @@
       enterMain();
       const wantFace = await dialog({
         title: '密码库已创建',
-        text: '数据存在手机的加密库里；我更新应用不会动它。\n\n要不要开启「Face ID 解锁」？之后刷脸就能进，不用每次输主密码。',
+        text: '数据存在手机的加密库里；我更新应用不会动它。\n\n要不要开启「Face ID 登录」？之后刷脸就能进，不用每次输主密码。',
         okText: '开启 Face ID', cancelText: '以后再说',
       });
       if (wantFace) await enableFace(true);
@@ -315,7 +348,7 @@
     if (!pass) { toast('请输入主密码'); return; }
     const btn = $('#gUnlockBtn');
     btn.disabled = true;
-    btn.textContent = '正在解锁…';
+    btn.textContent = '正在登录…';
     try {
       const meta = await L.get('meta');
       if (!meta || !meta.salt) throw new Error('本机找不到密码库（可能被清理了），可尝试导入备份文件');
@@ -335,7 +368,7 @@
       toast(e.message);
     } finally {
       btn.disabled = false;
-      btn.textContent = '解锁';
+      btn.textContent = '登录';
     }
   }
 
@@ -343,6 +376,7 @@
     await loadVaultData();
     await loadStats();
     if (window.WorkCenter) await WorkCenter.init();
+    if (window.TodoCenter) await TodoCenter.init();
   }
 
   function enterMain() {
@@ -415,7 +449,7 @@
     const hint = $('#faceHint');
     if (hint) {
       hint.textContent = bio
-        ? '已开启：解锁页可直接刷脸；主密码仍是最强钥匙'
+        ? '已开启：登录页可直接刷脸；主密码仍是最强钥匙'
         : '开启后可直接刷脸进入，不用每次输主密码';
     }
   }
@@ -426,20 +460,20 @@
       return false;
     }
     if (!(await faceAvailable())) {
-      toast('这台设备/浏览器不支持 Face ID 解锁');
+      toast('这台设备/浏览器不支持 Face ID 登录');
       return false;
     }
     let pass = null;
     if (askPassword) {
       pass = await dialog({
-        title: '开启 Face ID 解锁',
+        title: '开启 Face ID 登录',
         text: '请输入主密码确认。\nFace ID 只是本机的便捷门禁，主密码才是真正的钥匙。',
         okText: '确认',
         input: { placeholder: '主密码', type: 'password' },
       });
     } else {
       pass = await dialog({
-        title: '开启 Face ID 解锁',
+        title: '开启 Face ID 登录',
         text: '请输入主密码确认。',
         okText: '确认',
         input: { placeholder: '主密码', type: 'password' },
@@ -486,7 +520,7 @@
         created_at: nowText(),
       });
       await refreshFaceButton();
-      toast('已开启 Face ID 解锁');
+      toast('已开启 Face ID 登录');
       return true;
     } catch (e) {
       toast('没有完成 Face ID 授权：' + (e.message || '已取消'));
@@ -498,12 +532,12 @@
   async function disableFace() {
     await L.del('bio');
     await refreshFaceButton();
-    toast('已关闭 Face ID 解锁');
+    toast('已关闭 Face ID 登录');
   }
 
   async function unlockWithFace() {
     const bio = await L.get('bio');
-    if (!bio) { toast('还没有开启 Face ID 解锁'); return; }
+    if (!bio) { toast('还没有开启 Face ID 登录'); return; }
     let assertion = null;
     try {
       assertion = await navigator.credentials.get({
@@ -530,9 +564,9 @@
       S.salt = meta.salt;
       await loadAllData();
       enterMain();
-      toast('已通过 Face ID 解锁');
+      toast('已通过 Face ID 登录');
     } catch (e) {
-      toast('刷脸解锁失败，请用主密码：' + e.message);
+      toast('刷脸登录失败，请用主密码：' + e.message);
     }
   }
 
@@ -549,6 +583,7 @@
     if (tab === 'home') renderHome();
     if (tab === 'vault') renderVault();
     if (tab === 'work' && window.WorkCenter) WorkCenter.render();
+    if (tab === 'todo' && window.TodoCenter) TodoCenter.render();
     if (tab === 'settings') renderSettings();
   }
 
@@ -575,14 +610,15 @@
   function freqList(limit) {
     const rows = Object.keys(S.stats.views).map((key) => {
       const v = S.stats.views[key] || {};
-      return {
-        key,
-        kind: v.kind || (key.indexOf('wk:') === 0 ? 'wk' : 'pw'),
-        id: key.slice(key.indexOf(':') + 1),
-        title: v.title || '（已删除）',
-        n: v.n || 0,
-        t: v.t || 0,
-      };
+      const kind = v.kind || (key.indexOf('wk:') === 0 ? 'wk' : 'pw');
+      const id = key.slice(key.indexOf(':') + 1);
+      return { key, kind, id, title: v.title || '', n: v.n || 0, t: v.t || 0 };
+    }).filter((row) => {
+      // 3.0.0：已经删除的内容不再继续显示在浏览热榜
+      if (row.kind === 'wk') {
+        return !!(window.WorkCenter && WorkCenter.hasItem && WorkCenter.hasItem(row.id));
+      }
+      return S.entries.some((e) => e.id === row.id && !e.deleted_at);
     }).sort((a, b) => (b.n - a.n) || (b.t - a.t));
     return limit ? rows.slice(0, limit) : rows;
   }
@@ -590,31 +626,60 @@
   function freqRowHtml(row, idx) {
     const top = idx < 3 ? ' is-top' + (idx + 1) : '';
     const typeText = row.kind === 'wk' ? '工作' : '密码';
+    const title = row.title || (row.kind === 'wk' ? '工作帖子' : '密码');
     return '' +
       '<button class="freq-row' + top + '" data-freq="' + esc(row.key) + '" type="button">' +
         '<span class="freq-rank">' + (idx + 1) + '</span>' +
-        '<span class="freq-main">' +
-          '<span class="freq-title">' + esc(row.title) + '</span>' +
-          '<span class="freq-type' + (row.kind === 'wk' ? ' is-work' : '') + '">' + typeText + '</span>' +
-        '</span>' +
-        '<span class="freq-count">' + row.n + '次</span>' +
+        '<span class="freq-title">' + esc(title) + '</span>' +
+        '<span class="freq-num">' + row.n + '</span>' +
+        '<span class="freq-type' + (row.kind === 'wk' ? ' is-work' : '') + '">' + typeText + '</span>' +
       '</button>';
   }
 
-  function renderHome() {
-    $('#heroDate').textContent = todayText();
-    $('#heroSub').textContent = greeting();
-    $('#statPw').textContent = active().length;
-    $('#statWork').textContent = window.WorkCenter ? WorkCenter.total() : 0;
+  /* 首页「我的待办」：传达 / 自办 用图标区分，右边是期限 */
+  const TODO_ICONS = {
+    chuanda: '<svg viewBox="0 0 24 24"><path d="M4 9.6v4.8l11 4.2V5.4L4 9.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 14.2v3.6a1.6 1.6 0 0 0 3.2 0v-2.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+    ziban: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.6" r="3.3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.6 20c.5-3.4 2.9-5.2 6.4-5.2s5.9 1.8 6.4 5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  };
 
+  function todoMiniHtml(r) {
+    const ico = r.typeClass === 'is-ziban' ? TODO_ICONS.ziban : TODO_ICONS.chuanda;
+    return '' +
+      '<button class="mt-row" data-todo="' + esc(r.id) + '" type="button">' +
+        '<span class="mt-ico ' + esc(r.typeClass) + '" aria-hidden="true">' + ico + '</span>' +
+        '<span class="mt-title">' + esc(r.title) + '</span>' +
+        '<span class="mt-due' + (r.dueUrgent ? ' is-urgent' : '') + '">' + esc(r.dueText) + '</span>' +
+      '</button>';
+  }
+
+  function renderHomeTodo() {
+    const listEl = $('#homeTodoList');
+    const emptyEl = $('#homeTodoEmpty');
+    if (!listEl) return;
+    const rows = (window.TodoCenter && TodoCenter.pendingTop) ? TodoCenter.pendingTop(3) : [];
+    if (!rows.length) {
+      listEl.innerHTML = '';
+      listEl.hidden = true;
+      if (emptyEl) emptyEl.hidden = false;
+      return;
+    }
+    listEl.hidden = false;
+    if (emptyEl) emptyEl.hidden = true;
+    listEl.innerHTML = rows.map(todoMiniHtml).join('');
+  }
+
+  function renderHome() {
+    renderHomeTodo();
     const rows = freqList(5);
     const listEl = $('#homeFreqList');
     const emptyEl = $('#homeFreqEmpty');
     if (!rows.length) {
       listEl.innerHTML = '';
+      listEl.hidden = true;
       emptyEl.hidden = false;
     } else {
       emptyEl.hidden = true;
+      listEl.hidden = false;
       listEl.innerHTML = rows.map(freqRowHtml).join('');
     }
   }
@@ -625,7 +690,7 @@
       ? '<div class="freq-list">' + rows.map(freqRowHtml).join('') + '</div>' +
         '<p class="pane-hint">按浏览次数排序，最多显示 10 条；前三名做了高亮。</p>'
       : '<p class="pane-empty">还没有浏览记录</p>';
-    $('#paneTitle').textContent = '经常浏览 · TOP10';
+    $('#paneTitle').textContent = '浏览热榜 · 更多';
     $('#paneBody').innerHTML = body;
     $('#sheetMask').hidden = false;
     $('#paneSheet').hidden = false;
@@ -816,7 +881,7 @@
   function openForm(entry) {
     S.sheetMode = entry ? 'edit' : 'add';
     S.editingId = entry ? entry.id : null;
-    $('#formTitle').textContent = entry ? '编辑密码' : '快速添加密码';
+    $('#formTitle').textContent = entry ? '编辑密钥' : '登记密钥';
     $('#fName').value = entry ? entry.name : '';
     $('#fAccount').value = entry ? entry.account : '';
     $('#fNote').value = entry ? (entry.note || '') : '';
@@ -1050,7 +1115,7 @@
 
   function exportPayload() {
     return {
-      app: '智慧工作综合系统',
+      app: '慧农活',
       version: S.version,
       exported_at: nowText(),
       count: active().length,
@@ -1059,6 +1124,7 @@
         created_at: e.created_at, updated_at: e.updated_at,
       })),
       work: window.WorkCenter ? WorkCenter.exportDoc() : { categories: [], items: [] },
+      todo: window.TodoCenter ? TodoCenter.exportDoc() : { items: [] },
     };
   }
 
@@ -1075,12 +1141,13 @@
       data = JSON.parse(await file.text());
     } catch (e) { toast('文件不是合法的 JSON'); return; }
     const items = Array.isArray(data) ? data : (Array.isArray(data.passwords) ? data.passwords : null);
-    if (!items && !(data && data.work)) { toast('JSON 里没有可导入的数据'); return; }
+    if (!items && !(data && (data.work || data.todo))) { toast('JSON 里没有可导入的数据'); return; }
     const ok = await dialog({
       title: '导入备份',
       text: '将导入 ' + (items ? items.length : 0) + ' 条密码' +
-        (data && data.work && data.work.items ? '、' + data.work.items.length + ' 条工作资料' : '') +
-        '。\n名称与账号都相同的密码会自动跳过，工作资料按 id 去重。',
+        (data && data.work && data.work.items ? '、' + data.work.items.length + ' 条帖子' : '') +
+        (data && data.todo && data.todo.items ? '、' + data.todo.items.length + ' 条待办' : '') +
+        '。\n名称与账号都相同的密码会自动跳过，帖子与待办按 id 去重。',
       okText: '开始导入',
     });
     if (!ok) return;
@@ -1107,14 +1174,20 @@
       added++;
     });
     let workAdded = 0;
+    let todoAdded = 0;
     try {
       await saveVault();
       if (data && data.work && window.WorkCenter) {
         workAdded = await WorkCenter.importInto(data.work);
       }
+      if (data && data.todo && window.TodoCenter) {
+        todoAdded = await TodoCenter.importInto(data.todo);
+      }
       renderHome(); renderVault(); renderSettings();
       if (window.WorkCenter) WorkCenter.render();
-      toast('导入完成：密码 +' + added + '，工作资料 +' + workAdded +
+      if (window.TodoCenter) TodoCenter.render();
+      toast('导入完成：密码 +' + added + '，帖子 +' + workAdded +
+        (todoAdded ? '，待办 +' + todoAdded : '') +
         (skipped ? '，跳过 ' + skipped : ''));
     } catch (e) { toast(e.message); }
   }
@@ -1234,16 +1307,59 @@
   function openSearch(mode) {
     S.searchMode = mode === 'work' ? 'work' : 'home';
     $('#soInput').placeholder = S.searchMode === 'work'
-      ? '在工作中心里搜索（标题 / 正文 / 分类）'
-      : '搜索全部内容：密码 + 工作资料';
+      ? '在工作响应里搜索（标题 / 正文 / 标签）'
+      : '搜索密码、工作帖子';
     $('#soInput').value = '';
-    $('#soList').innerHTML = '<p class="so-empty">输入关键词开始搜索（支持模糊）</p>';
+    renderSearchSuggest();
     $('#searchOverlay').hidden = false;
     setTimeout(() => $('#soInput').focus(), 120);
   }
 
   function closeSearch() {
     $('#searchOverlay').hidden = true;
+  }
+
+  /* 3.0.0：历史搜索（最近 10 条，最新的在最前）+ 热门搜索（前 5，按次数） */
+  function renderSearchSuggest() {
+    const listEl = $('#soList');
+    if (!listEl) return;
+    const hist = (S.stats.history || []).slice(0, 10);
+    const hot = Object.keys(S.stats.searches || {})
+      .map((k) => ({ k, n: Number(S.stats.searches[k]) || 0 }))
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 5);
+    const parts = [];
+    if (hist.length) {
+      parts.push('<div class="so-block">' +
+        '<div class="so-block-head"><b>历史搜索</b>' +
+        '<button class="so-clear" data-hist="clear" type="button">清空</button></div>' +
+        '<div class="so-chips">' + hist.map((k) =>
+          '<button class="so-chip" data-kw="' + esc(k) + '" type="button">' + esc(k) + '</button>').join('') +
+        '</div></div>');
+    }
+    if (hot.length) {
+      parts.push('<div class="so-block"><div class="so-block-head"><b>热门搜索</b></div>' +
+        '<div class="so-hots">' + hot.map((h, i) =>
+          '<button class="so-hot" data-kw="' + esc(h.k) + '" type="button">' +
+            '<span class="so-hot-rank' + (i < 3 ? ' is-top' : '') + '">' + (i + 1) + '</span>' +
+            '<span class="so-hot-t">' + esc(h.k) + '</span>' +
+            '<span class="so-hot-n">' + h.n + '</span>' +
+          '</button>').join('') + '</div></div>');
+    }
+    if (!parts.length) {
+      parts.push('<p class="so-empty">输入关键词开始搜索（支持模糊）：密码 + 工作帖子</p>');
+    }
+    listEl.innerHTML = parts.join('');
+  }
+
+  async function recordSearch(kw) {
+    const k = String(kw || '').trim();
+    if (!k) return;
+    if (!S.stats.searches) S.stats.searches = {};
+    if (!Array.isArray(S.stats.history)) S.stats.history = [];
+    S.stats.searches[k] = (Number(S.stats.searches[k]) || 0) + 1;
+    S.stats.history = [k].concat(S.stats.history.filter((x) => x !== k)).slice(0, 10);
+    try { await saveStats(); } catch (e) { /* 忽略 */ }
   }
 
   function fuzzyMatch(text, q) {
@@ -1274,7 +1390,7 @@
     const listEl = $('#soList');
     const key = String(q || '').trim();
     if (!key) {
-      listEl.innerHTML = '<p class="so-empty">输入关键词开始搜索（支持模糊）</p>';
+      renderSearchSuggest();
       return;
     }
     const pwRows = S.searchMode === 'work' ? [] : active()
@@ -1296,7 +1412,7 @@
         '</button>').join(''));
     }
     if (workRows.length) {
-      parts.push('<p class="so-group-title">工作资料（' + workRows.length + '）</p>');
+      parts.push('<p class="so-group-title">工作帖子（' + workRows.length + '）</p>');
       parts.push(workRows.map((r) =>
         '<button class="so-row" data-jump="wk:' + esc(r.id) + '" type="button">' +
           '<span class="so-badge is-work">工</span>' +
@@ -1319,48 +1435,113 @@
     return location.protocol === 'https:' && /^http:/i.test(S.sync.pcUrl || '');
   }
 
-  async function pcRequest(method, path, body) {
-    const base = pcBase();
-    if (!base) throw new Error('还没填电脑地址');
-    if (mixedContentBlocked()) {
-      throw new Error('当前页面是 https，浏览器会拦下对 http 电脑地址的请求。请改用：①电脑的 https 隧道地址；②或用「导出 JSON → 传到电脑 → 电脑导入」');
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
-    let res;
-    try {
-      res = await fetch(base + path, {
-        method,
-        headers: Object.assign({ 'Content-Type': 'application/json' },
-          S.sync.token ? { 'X-Phone-Token': S.sync.token } : {}),
-        body: body ? JSON.stringify(body) : undefined,
-        signal: ctrl.signal,
-      });
-    } catch (e) {
-      clearTimeout(timer);
-      throw new Error(e.name === 'AbortError' ? '连不上电脑（超时）' : '连不上电脑：' + e.message);
-    }
-    clearTimeout(timer);
-    let data = {};
-    try { data = await res.json(); } catch (e) { data = {}; }
-    if (!res.ok) throw new Error(data.error || ('电脑返回 ' + res.status));
-    return data;
+  /* 3.0.0 修复「连不上电脑（超时）」：
+     · 老代码是 12 秒固定超时 —— 公网隧道实测只有 50KB/s 左右，帖子一带图片，
+       一份备份就好几 MB，必然超时；而且电脑端原来 2MB 上限会直接 413 掐断上传。
+     · 现在改成「无进展超时」：只要还在传就不算超时，连续 stallMs 没有任何进展才失败；
+     · 过程里用 XHR 的上传/下载进度把百分比显示在设置页，让用户知道没卡死。 */
+  function setSyncState(text) {
+    S.sync.state = text;
+    const el = $('#pcState');
+    if (el) el.textContent = text;
+  }
+
+  function pcRequest(method, path, body, opt) {
+    const o = opt || {};
+    return new Promise((resolve, reject) => {
+      const base = pcBase();
+      if (!base) { reject(new Error('还没填电脑地址')); return; }
+      if (mixedContentBlocked()) {
+        reject(new Error('当前页面是 https，浏览器会拦下对 http 电脑地址的请求。请改用：①电脑的 https 隧道地址；②或用「导出 JSON → 传到电脑 → 电脑导入」'));
+        return;
+      }
+      const xhr = new XMLHttpRequest();
+      let lastTick = Date.now();
+      let watched = true;
+      let aborted = false;
+      xhr.open(method, base + path, true);
+      xhr.setRequestHeader('Content-Type', 'application/json');
+      if (S.sync.token) xhr.setRequestHeader('X-Phone-Token', S.sync.token);
+      const tick = () => { lastTick = Date.now(); };
+      xhr.upload.onprogress = (ev) => {
+        tick();
+        if (o.onProgress && ev.lengthComputable) o.onProgress(ev.loaded, ev.total, 'up');
+      };
+      xhr.onprogress = (ev) => {
+        tick();
+        if (o.onProgress) o.onProgress(ev.loaded, ev.lengthComputable ? ev.total : 0, 'down');
+      };
+      const watch = setInterval(() => {
+        if (!watched) return;
+        if (Date.now() - lastTick > (o.stallMs || 45000)) {
+          watched = false;
+          aborted = true;
+          clearInterval(watch);
+          try { xhr.abort(); } catch (e) { /* 忽略 */ }
+          reject(new Error('连不上电脑（超时）：电脑可能没开、隧道地址过期，或网络太慢'));
+        }
+      }, 2000);
+      xhr.onload = () => {
+        watched = false;
+        clearInterval(watch);
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { data = {}; }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
+        else reject(new Error(data.error || ('电脑返回 ' + xhr.status)));
+      };
+      xhr.onerror = () => {
+        watched = false;
+        clearInterval(watch);
+        if (aborted) return;
+        reject(new Error('连不上电脑：检查电脑地址 / 访问令是否正确，电脑上的应用要开着'));
+      };
+      xhr.ontimeout = () => { watched = false; clearInterval(watch); reject(new Error('连不上电脑（超时）')); };
+      xhr.onabort = () => { watched = false; clearInterval(watch); };
+      xhr.send(body ? JSON.stringify(body) : null);
+    });
   }
 
   async function syncToPc() {
-    if (!S.key) { toast('请先解锁'); return false; }
+    if (!S.key) { toast('请先登录'); return false; }
     try {
-      saveSyncCfg({ state: '同步中…' });
+      setSyncState('准备中…');
       await saveVault();
       const vault = (await L.get('vault')) || { entries: [] };
       const meta = (await L.get('meta')) || {};
       const work = await L.get('work');
       const stats = await L.get('stats');
-      await pcRequest('POST', '/api/phone/vault', {
+      const todo = await L.get('todo');
+      const payload = {
         doc: vault,
         meta: { salt: meta.salt, verifier: meta.verifier },
         work: work || null,
         stats: stats || null,
+        todo: todo || null,
+      };
+      const bytes = JSON.stringify(payload).length;
+      const mb = bytes / 1048576;
+      if (mb > 1.2) {
+        const ok = await dialog({
+          title: '这次要上传约 ' + mb.toFixed(1) + ' MB',
+          text: '帖子的图片和文件都在里面。公网隧道比较慢（1 MB 大约 20 秒），请保持手机亮屏、留在本页，进度会显示在这里。\n\n要现在同步吗？',
+          okText: '开始同步',
+        });
+        if (!ok) { setSyncState('未连接电脑'); return false; }
+      }
+      let lastPct = -1;
+      await pcRequest('POST', '/api/phone/vault', payload, {
+        stallMs: 60000,
+        onProgress: (loaded, total) => {
+          if (!total) {
+            setSyncState('正在上传… ' + (loaded / 1048576).toFixed(1) + ' MB');
+            return;
+          }
+          const pct = Math.min(99, Math.round((loaded / total) * 100));
+          if (pct !== lastPct) {
+            lastPct = pct;
+            setSyncState('正在上传 ' + pct + '%（共 ' + mb.toFixed(1) + ' MB）');
+          }
+        },
       });
       saveSyncCfg({
         lastSync: Date.now(),
@@ -1368,7 +1549,8 @@
       });
       renderSettings();
       toast('已同步到电脑：密码 ' + active().length + ' 条' +
-        (window.WorkCenter ? '、工作资料 ' + WorkCenter.total() + ' 条' : ''));
+        (window.WorkCenter ? '、帖子 ' + WorkCenter.total() + ' 条' : '') +
+        (window.TodoCenter ? '、待办 ' + TodoCenter.total() + ' 条' : ''));
       return true;
     } catch (e) {
       saveSyncCfg({ state: '同步失败：' + e.message });
@@ -1378,11 +1560,22 @@
   }
 
   async function pullFromPc() {
-    if (!S.key) { toast('请先解锁'); return false; }
+    if (!S.key) { toast('请先登录'); return false; }
     try {
-      const res = await pcRequest('GET', '/api/phone/vault');
-      if (!res || !res.doc) { toast('电脑上还没有备份'); return false; }
+      setSyncState('正在读取电脑上的备份…');
+      const res = await pcRequest('GET', '/api/phone/vault', null, {
+        stallMs: 60000,
+        onProgress: (loaded, total) => {
+          if (total) {
+            setSyncState('正在下载 ' + Math.min(99, Math.round((loaded / total) * 100)) + '%');
+          } else {
+            setSyncState('正在下载… ' + (loaded / 1048576).toFixed(1) + ' MB');
+          }
+        },
+      });
+      if (!res || !res.doc) { setSyncState('电脑上还没有备份'); toast('电脑上还没有备份'); return false; }
       if (res.meta && res.meta.salt && S.salt && res.meta.salt !== S.salt) {
+        setSyncState('备份属于另一套主密码');
         toast('电脑上这份备份属于另一套主密码 → 请在「新建密码库」页用「从电脑备份恢复」');
         return false;
       }
@@ -1391,7 +1584,8 @@
         text: '把电脑上那份合并进手机（同一条以更新时间较新的为准），不会丢数据。',
         okText: '开始合并',
       });
-      if (!ok) return false;
+      if (!ok) { setSyncState('未连接电脑'); return false; }
+      setSyncState('正在合并…');
       const rows = (res.doc.entries || []);
       const map = new Map(S.entries.map((e) => [e.id, e]));
       for (const r of rows) {
@@ -1403,11 +1597,14 @@
       }
       S.entries = Array.from(map.values());
       await saveVault();
+      // 工作帖子 / 待办只用本机那份：整份覆盖会把手机上更新的内容冲掉
+      await loadAllData();
       saveSyncCfg({ lastSync: Date.now(), state: '已从电脑合并' });
       renderHome(); renderVault(); renderSettings();
-      toast('已从电脑合并：' + active().length + ' 条');
+      toast('已从电脑合并：密码 ' + active().length + ' 条');
       return true;
     } catch (e) {
+      saveSyncCfg({ state: '合并失败：' + e.message });
       toast(e.message);
       return false;
     }
@@ -1468,6 +1665,7 @@
       });
       await L.putWithBackup('vault', res.doc);
       if (res.work) await L.putWithBackup('work', res.work);
+      if (res.todo) await L.putWithBackup('todo', res.todo);
       if (res.stats) await L.put('stats', res.stats);
       await loadAllData();
       await L.requestPersist();
@@ -1598,7 +1796,7 @@
         '<i>找不到就滑到最底部点「编辑操作」把「添加到主屏幕」加到常用里</i></span></div>' +
       '<div class="pane-row"><span class="pane-row-main"><b>4. 名字改成「智慧工作」→ 右上角「添加」</b>' +
         '<i>图标会出现在主屏幕，以后点它打开</i></span></div>' +
-      '<div class="pane-row"><span class="pane-row-main"><b>5. 从主屏幕图标打开后，去「设置 → 安全 → Face ID 解锁」开启刷脸</b>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>5. 从主屏幕图标打开后，去「设置 → 安全 → Face ID 登录」开启刷脸</b>' +
         '<i>主屏幕图标里打开时刷脸最稳，也不需要地址栏</i></span></div>' +
       '<p class="pane-hint warn">关于数据：多数 iOS 版本里，主屏幕图标和 Safari 共用同一份数据，打开就能看到你已有的密码。' +
       '如果打开后是空的（系统把它当成独立存储），按这个顺序搬过来：' +
@@ -1635,12 +1833,40 @@
       openSearch('home');
     });
     $('#homeSearch').addEventListener('click', () => openSearch('home'));
-    $('#btnQuickAdd').addEventListener('click', () => openForm(null));
     $('#homeFreqMore').addEventListener('click', openFreqAll);
     $('#homeFreqList').addEventListener('click', (e) => {
       const row = e.target.closest('[data-freq]');
       if (row) openFreqTarget(row.dataset.freq);
     });
+
+    /* 首页三个常用功能：记密钥 / 发帖子 / 录待办 */
+    $('#btnNewKey').addEventListener('click', () => openForm(null));
+    $('#btnNewPost').addEventListener('click', () => {
+      if (!window.WorkCenter || !WorkCenter.newPost) { toast('工作响应还没准备好'); return; }
+      switchTab('work');
+      WorkCenter.newPost();
+    });
+    $('#btnNewTodo').addEventListener('click', () => {
+      if (!window.TodoCenter) { toast('待办事项还没准备好'); return; }
+      switchTab('todo');
+      TodoCenter.openAdd();
+    });
+
+    /* 首页我的待办 */
+    const todoMore = $('#homeTodoMore');
+    if (todoMore) {
+      todoMore.addEventListener('click', () => {
+        if (window.TodoCenter) TodoCenter.openPendingAll();
+      });
+    }
+    const todoList = $('#homeTodoList');
+    if (todoList) {
+      todoList.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-todo]');
+        if (!row || !window.TodoCenter) return;
+        TodoCenter.openDetail(row.dataset.todo);
+      });
+    }
 
     /* 密码中心 */
     let t2 = null;
@@ -1703,12 +1929,35 @@
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => runSearch(q), 140);
     });
+    $('#soInput').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const q = ($('#soInput').value || '').trim();
+      if (q) { runSearch(q); recordSearch(q); }
+    });
     $('#soList').addEventListener('click', (e) => {
+      const clear = e.target.closest('[data-hist="clear"]');
+      if (clear) {
+        S.stats.history = [];
+        saveStats().catch(() => {});
+        renderSearchSuggest();
+        return;
+      }
+      const kwBtn = e.target.closest('[data-kw]');
+      if (kwBtn) {
+        const kw = kwBtn.dataset.kw || '';
+        $('#soInput').value = kw;
+        runSearch(kw);
+        recordSearch(kw);
+        return;
+      }
       const row = e.target.closest('[data-jump]');
       if (!row) return;
       const jump = row.dataset.jump;
       const kind = jump.slice(0, 2);
       const id = jump.slice(3);
+      const q = ($('#soInput').value || '').trim();
+      if (q) recordSearch(q);
       closeSearch();
       if (kind === 'wk') {
         switchTab('work');
@@ -1874,6 +2123,8 @@
     openPassword: (id) => { switchTab('vault'); openDetail(id); },
     onDataChanged: () => { renderHome(); renderSettings(); },
     isLocked: () => !S.key,
+    /* 一组输入框的弹窗（改标签名这种），取消时 resolve false */
+    dialog2: (opt) => dialog(Object.assign({}, opt, { fields: opt.fields || [] })),
   };
 
   /* ------------------------------------------------------------------ 启动 */
