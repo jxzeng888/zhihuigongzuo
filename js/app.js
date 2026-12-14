@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '2.0.3';
+  const APP_VERSION = '2.0.4';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -1895,8 +1895,29 @@
     } catch (e) { /* 不是电脑版环境，正常 */ }
   }
 
+  /* 电脑端给的一条链接：…/#sync=<地址>|<访问令>，打开就自动把同步设置填好 */
+  function applySyncFromHash() {
+    const raw = String(location.hash || '');
+    const m = /[#&]sync=([^&]+)/.exec(raw);
+    if (!m) return;
+    try {
+      const payload = decodeURIComponent(m[1]);
+      const cut = payload.indexOf('|');
+      const url = (cut < 0 ? payload : payload.slice(0, cut)).trim();
+      const token = cut < 0 ? '' : payload.slice(cut + 1).trim();
+      if (/^https?:\/\//i.test(url)) {
+        saveSyncCfg({ pcUrl: url.replace(/\/+$/, ''), token: token || S.sync.token, state: S.sync.state || '未连接电脑' });
+        toast('已填入电脑同步地址，去「设置 → 同步到电脑」点立即同步');
+      }
+    } catch (e) { /* 链接格式不认识，忽略 */ }
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) { /* 忽略 */ }
+  }
+
   async function boot() {
     loadSettings();
+    applySyncFromHash();
     applyFont();
     bind();
     await detectPcMode();
