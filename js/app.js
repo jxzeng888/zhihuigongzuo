@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.0.1';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -773,6 +773,15 @@
     });
     setText('#pcUrlText', S.sync.pcUrl || '未设置');
     setText('#pcState', S.sync.state || '未连接电脑');
+    const installHint = document.querySelector('#btnInstallHelp i');
+    if (installHint) {
+      installHint.textContent = isStandalone()
+        ? '当前已是主屏幕图标方式打开 ✅ 点我看细节'
+        : '装好后像 App 一样打开、没网也能用（iPhone Safari）';
+    }
+    setText('#updateHint', updateInfo.hasNew
+      ? '发现新版本 v' + (updateInfo.remote || '?') + '，点这里更新'
+      : '点一下看看线上有没有新版本（当前 v' + S.version + '）');
     await refreshFaceButton();
     if (S.key) {
       let usageText = '';
@@ -1473,20 +1482,100 @@
     }
   }
 
+  /* ------------------------------------------------------------------ 检查更新 */
+  const BUILD_KEY = 'dsw_build_seen';
+  let updateInfo = { remote: '', built: '', hasNew: false };
+
+  async function fetchRemoteBuild() {
+    try {
+      const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || !data.built) return null;
+      return data;
+    } catch (e) { return null; }
+  }
+
+  async function checkUpdate(silent) {
+    const remote = await fetchRemoteBuild();
+    if (!remote) {
+      if (!silent) toast('检查失败：连不上网络，稍后再试');
+      return { ok: false };
+    }
+    const seen = localStorage.getItem(BUILD_KEY) || '';
+    const hasNew = !!seen && seen !== remote.built;
+    updateInfo = { remote: remote.version || '', built: remote.built, hasNew };
+    renderSettings();
+    if (!silent) {
+      if (hasNew) {
+        const yes = await dialog({
+          title: '发现新版本',
+          text: '当前版本 v' + S.version + '，线上版本 v' + (remote.version || '?') +
+            '。\n更新只换网页文件，你的密码与工作资料不受影响。\n现在更新吗？',
+          okText: '立即更新',
+        });
+        if (yes) await applyUpdate(remote);
+      } else {
+        toast('已是最新版本 v' + S.version);
+      }
+    } else if (hasNew) {
+      toast('发现新版本，可到「设置 → 关于 → 检查更新」升级');
+    }
+    return { ok: true, hasNew };
+  }
+
+  async function applyUpdate(remote) {
+    try {
+      // 先记下新版本号，避免刷新后又提示一次
+      localStorage.setItem(BUILD_KEY, remote.built);
+      // 清掉旧的离线缓存，让新的网页文件进来
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) await r.update().catch(() => {});
+      }
+      toast('正在更新…');
+      // 带上时间戳重新进入，绕开 App 切换器里的旧页面缓存
+      setTimeout(() => {
+        location.replace(location.pathname + '?u=' + Date.now());
+      }, 400);
+    } catch (e) {
+      toast('更新失败：' + e.message);
+    }
+  }
+
   /* ------------------------------------------------------------------ 帮助 */
+  /* 是否已经从主屏幕图标打开（standalone） */
+  function isStandalone() {
+    return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  }
+
   function openInstallHelp() {
-    openPane('添加到主屏幕（iPhone）', '' +
-      '<p class="pane-hint">当前页面是网页版。装到主屏幕后，会像 App 一样全屏打开，没网也能看（数据在手机本地）。</p>' +
-      '<div class="pane-row"><span class="pane-row-main"><b>1. 用 Safari 打开本页</b>' +
-        '<i>必须 Safari；微信内置浏览器不支持添加到主屏幕</i></span></div>' +
-      '<div class="pane-row"><span class="pane-row-main"><b>2. 点底部「分享」按钮</b>' +
-        '<i>就是那个方框带向上箭头的图标（在地址栏下方或底部工具栏）</i></span></div>' +
-      '<div class="pane-row"><span class="pane-row-main"><b>3. 往下找到「添加到主屏幕」</b>' +
-        '<i>名字可以改成「智慧工作」，右上角点「添加」</i></span></div>' +
-      '<div class="pane-row"><span class="pane-row-main"><b>4. 从主屏幕图标打开</b>' +
-        '<i>之后刷脸解锁（Face ID）在这个图标里更稳定</i></span></div>' +
-      '<p class="pane-hint warn">iPhone 16 Pro 屏幕较窄，界面已按 402 × 874 适配；' +
-      '如果显示偏大，可在「显示与阅读 → 字号」选「标准」。</p>');
+    const standalone = isStandalone();
+    openPane('添加到主屏幕（iPhone 16 Pro）', '' +
+      (standalone
+        ? '<p class="pane-hint" style="background:#EAF7EF;color:#146C43">你现在就是「主屏幕图标」方式打开的 ✅ 不用再添加。</p>'
+        : '<p class="pane-hint">现在是浏览器里的网页版。装到主屏幕后像 App 一样全屏打开，' +
+          '而且系统不会在长期不打开时清理掉你的数据（更稳）。</p>') +
+      '<div class="pane-row"><span class="pane-row-main"><b>1. 一定要用 Safari 打开本页</b>' +
+        '<i>微信/QQ 内置浏览器不支持添加到主屏幕；如果是微信里点开的，先点右上角「…」→ 在 Safari 中打开</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>2. 点「分享」按钮</b>' +
+        '<i>图标是方框里一个向上的箭头。iOS 26 的 Safari 里它在地址栏下方/底部工具栏中间；' +
+        '如果没看到，点地址栏右侧的「⋯」（更多）→ 里面也有「分享」</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>3. 在分享面板里往下滑，找到「添加到主屏幕」</b>' +
+        '<i>找不到就滑到最底部点「编辑操作」把「添加到主屏幕」加到常用里</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>4. 名字改成「智慧工作」→ 右上角「添加」</b>' +
+        '<i>图标会出现在主屏幕，以后点它打开</i></span></div>' +
+      '<div class="pane-row"><span class="pane-row-main"><b>5. 从主屏幕图标打开后，去「设置 → 安全 → Face ID 解锁」开启刷脸</b>' +
+        '<i>主屏幕图标里打开时刷脸最稳，也不需要地址栏</i></span></div>' +
+      '<p class="pane-hint warn">关于数据：多数 iOS 版本里，主屏幕图标和 Safari 共用同一份数据，打开就能看到你已有的密码。' +
+      '如果打开后是空的（系统把它当成独立存储），按这个顺序搬过来：' +
+      '① 先在 Safari 里「设置 → 同步到电脑」或「导出 JSON」；' +
+      '② 主屏幕图标里用「从电脑备份恢复」或「导入数据」。搬完之后就一直用主屏幕图标即可。</p>');
   }
 
   /* ------------------------------------------------------------------ 事件 */
@@ -1652,6 +1741,7 @@
     $('#btnChangePass').addEventListener('click', openChangePass);
     $('#btnSnapshots').addEventListener('click', openSnapshots);
     $('#btnInstallHelp').addEventListener('click', openInstallHelp);
+    $('#btnCheckUpdate').addEventListener('click', () => checkUpdate(false));
     $('#btnClassic').addEventListener('click', () => { location.href = '/classic/'; });
     $('#btnPersist').addEventListener('click', async () => {
       const ok = await L.requestPersist();
