@@ -6,7 +6,7 @@
    · 更新应用 = 换掉这些缓存文件；数据在 IndexedDB，不受影响
    · 版本号改了才会启用新缓存（改应用时记得把下面的 CACHE 版本一起改）
    ========================================================================= */
-const CACHE = 'zhgz-phone-v2.0.4';
+const CACHE = 'zhgz-phone-v3.0.0';
 const ASSETS = [
   './',
   'index.html',
@@ -14,11 +14,16 @@ const ASSETS = [
   'js/crypto.js',
   'js/local.js',
   'js/work.js',
+  'js/todo.js',
   'js/app.js',
   'favicon.png',
   'apple-touch-icon.png',
   'logo-192.png',
   'logo-512.png',
+  'img/logo-src.png',
+  'img/nav-key.png',
+  'img/hot.png',
+  'img/adjust.png',
   'manifest.webmanifest',
 ];
 
