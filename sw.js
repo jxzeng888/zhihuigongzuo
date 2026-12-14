@@ -50,11 +50,21 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.endsWith('version.json')) return;
 
   // 统一策略：先联网拿最新版，断网时再用缓存 → 没网也能打开。
-  // 关键：加 no-store 绕开浏览器的 HTTP 缓存（GitHub Pages 给网页文件设了 10 分钟缓存，
-  // 不绕开就会出现"HTML 更新了、脚本还是旧的"这种半新半旧状态）。
-  const cacheKey = req.mode === 'navigate' ? 'index.html' : req;
+  // 两个坑（都踩过）：
+  // 1) GitHub Pages 给网页文件设了 10 分钟缓存，不绕开就会出现
+  //    "HTML 是新的、脚本还是旧的"（按钮点了没反应）；
+  // 2) navigation 请求不能 fetch(req, {cache:...})——浏览器会抛错，
+  //    一抛错就退回缓存，于是永远拿不到新 HTML。
+  // 所以这里统一用 URL 重新构造请求 + cache:'no-store'。
+  const isNav = req.mode === 'navigate';
+  const cacheKey = isNav ? 'index.html' : req;
+  const fresh = new Request(url.href, {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    redirect: 'follow',
+  });
   event.respondWith(
-    fetch(req, { cache: 'no-store' })
+    fetch(fresh)
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
@@ -63,7 +73,7 @@ self.addEventListener('fetch', (event) => {
         return res;
       })
       .catch(() => caches.match(cacheKey).then((hit) => hit ||
-        (req.mode === 'navigate' ? caches.match('./') : hit)))
+        (isNav ? caches.match('./') : undefined)))
   );
 });
 
