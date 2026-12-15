@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '3.1.1';
+  const APP_VERSION = '3.1.2';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -121,7 +121,8 @@
       titleEl.textContent = opt.title || '提示';
       const inputHtml = opt.input
         ? '<input id="dialogInput" type="' + (opt.input.type || 'text') + '" placeholder="' +
-          esc(opt.input.placeholder || '') + '" style="width:100%;margin-top:12px;height:42px;' +
+          esc(opt.input.placeholder || '') + '" value="' +
+          esc(opt.input.value == null ? '' : opt.input.value) + '" style="width:100%;margin-top:12px;height:42px;' +
           'padding:0 12px;border-radius:12px;border:1px solid #E8EEF9;background:#F3F7FF;' +
           'font-size:14.5px">'
         : '';
@@ -1479,6 +1480,58 @@
     if (el) el.textContent = text;
   }
 
+  /* 访问令不对时：弹输入框重填；返回 true 表示已经更新，可以重试 */
+  async function askPcToken() {
+    const v = await dialog({
+      title: '访问令不对',
+      text: '请重新填一次电脑上的访问令（10 位，在电脑端「设置 → 远程访问 → 访问令」里看）。\n也可以在电脑端「分享给手机」里复制「手机同步链接」，在手机上点开会自动填好地址和访问令。',
+      okText: '保存并重试',
+      input: { placeholder: '10 位访问令', value: S.sync.token || '' },
+    });
+    if (!v) return false;
+    const tk = normToken(v);
+    if (!tk) { toast('访问令不能为空'); return false; }
+    saveSyncCfg({ token: tk });
+    return true;
+  }
+
+  /* 「测试连接」：只问一句 hello，不上传任何数据，用来自查地址 / 访问令对不对 */
+  async function testPcConn() {
+    try {
+      setSyncState('正在测试连接…');
+      if (await refreshPcUrl()) toast('电脑地址已自动更新');
+      const res = await pcRequest('GET', '/api/phone/hello', null, { stallMs: 25000 });
+      setSyncState('连接正常：' + (res.app || '慧农活') + ' v' + (res.version || '?'));
+      toast('连得上电脑 ✅ 版本 ' + (res.version || '?'));
+    } catch (e) {
+      if (e && e.code === 'BAD_TOKEN') {
+        if (await askPcToken()) { testPcConn(); return; }
+        setSyncState('访问令不对：请重新填访问令');
+        return;
+      }
+      setSyncState('连接失败：' + e.message);
+      toast(e.message);
+    }
+  }
+
+  /* 3.1.2：访问令归一化 + 401 自愈
+     · 有的输入法会带全角字符 / 空格 / 自动大写，访问令是 10 位小写字母数字，
+       统一在这里去空格 + 转小写，避免"看着一样其实不一样"。
+     · 电脑回 401（访问令不对）时给一个明确的错误码 BAD_TOKEN，
+       上层会弹输入框让用户重填并自动重试一次。 */
+  function normToken(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\s\u200b-\u200d\u3000]/g, '')
+      .toLowerCase()
+      .slice(0, 32);
+  }
+
+  function badTokenError(msg) {
+    const e = new Error(msg || '访问令不对');
+    e.code = 'BAD_TOKEN';
+    return e;
+  }
+
   function pcRequest(method, path, body, opt) {
     const o = opt || {};
     return new Promise((resolve, reject) => {
@@ -1494,7 +1547,8 @@
       let aborted = false;
       xhr.open(method, base + path, true);
       xhr.setRequestHeader('Content-Type', 'application/json');
-      if (S.sync.token) xhr.setRequestHeader('X-Phone-Token', S.sync.token);
+      const tk = normToken(S.sync.token);
+      if (tk) xhr.setRequestHeader('X-Phone-Token', tk);
       const tick = () => { lastTick = Date.now(); };
       xhr.upload.onprogress = (ev) => {
         tick();
@@ -1519,8 +1573,14 @@
         clearInterval(watch);
         let data = {};
         try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) { data = {}; }
-        if (xhr.status >= 200 && xhr.status < 300) resolve(data);
-        else reject(new Error(data.error || ('电脑返回 ' + xhr.status)));
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(data); return; }
+        if (xhr.status === 401) {
+          const msg = data.error || '访问令不对';
+          if (/访问令/.test(msg)) { reject(badTokenError(msg)); return; }
+          reject(new Error(msg));
+          return;
+        }
+        reject(new Error(data.error || ('电脑返回 ' + xhr.status)));
       };
       xhr.onerror = () => {
         watched = false;
@@ -1534,7 +1594,7 @@
     });
   }
 
-  async function syncToPc() {
+  async function syncToPc(retried) {
     if (!S.key) { toast('请先登录'); return false; }
     try {
       setSyncState('准备中…');
@@ -1587,13 +1647,18 @@
         (window.TodoCenter ? '、待办 ' + TodoCenter.total() + ' 条' : ''));
       return true;
     } catch (e) {
+      if (e && e.code === 'BAD_TOKEN' && !retried) {
+        if (await askPcToken()) return syncToPc(true);
+        saveSyncCfg({ state: '访问令不对：请在电脑端复制访问令' });
+        return false;
+      }
       saveSyncCfg({ state: '同步失败：' + e.message });
       toast(e.message);
       return false;
     }
   }
 
-  async function pullFromPc() {
+  async function pullFromPc(retried) {
     if (!S.key) { toast('请先登录'); return false; }
     try {
       setSyncState('正在读取电脑上的备份…');
@@ -1639,6 +1704,11 @@
       toast('已从电脑合并：密码 ' + active().length + ' 条');
       return true;
     } catch (e) {
+      if (e && e.code === 'BAD_TOKEN' && !retried) {
+        if (await askPcToken()) return pullFromPc(true);
+        saveSyncCfg({ state: '访问令不对：请在电脑端复制访问令' });
+        return false;
+      }
       saveSyncCfg({ state: '合并失败：' + e.message });
       toast(e.message);
       return false;
@@ -1646,7 +1716,7 @@
   }
 
   /* 换手机 / 清了浏览器：在「新建密码库」页用电脑上的备份整份恢复 */
-  async function restoreFromPc() {
+  async function restoreFromPc(retried) {
     try { await refreshPcUrl(true); } catch (e) { /* 忽略 */ }
     let url = (S.sync.pcUrl || '').trim();
     if (!url) {
@@ -1668,7 +1738,7 @@
       });
       if (!token) return;
     }
-    saveSyncCfg({ pcUrl: url, token });
+    saveSyncCfg({ pcUrl: url, token: normToken(token) });
     try {
       S.sync.state = '正在连接电脑…';
       renderSettings();
@@ -1710,6 +1780,12 @@
       toast('已从电脑恢复：密码 ' + active().length + ' 条' +
         (window.WorkCenter ? '、工作资料 ' + WorkCenter.total() + ' 条' : ''));
     } catch (e) {
+      if (e && e.code === 'BAD_TOKEN' && !retried) {
+        if (await askPcToken()) return restoreFromPc(true);
+        S.sync.state = '访问令不对：请在电脑端复制访问令';
+        renderSettings();
+        return;
+      }
       S.sync.state = '恢复失败：' + e.message;
       renderSettings();
       toast(e.message);
@@ -2054,6 +2130,8 @@
     $('#btnWipe').addEventListener('click', wipeAll);
     $('#btnSyncPc').addEventListener('click', syncToPc);
     $('#btnPullPc').addEventListener('click', pullFromPc);
+    const testPc = $('#btnTestPc');
+    if (testPc) testPc.addEventListener('click', testPcConn);
     $('#btnPcSettings').addEventListener('click', () => {
       openPane('同步到电脑', '' +
         '<p class="pane-hint">把加密后的密码数据同步到电脑（电脑只存密文）。\n手机和电脑要在同一 Wi-Fi；电脑上的「智慧工作综合系统」要开着。</p>' +
@@ -2074,10 +2152,10 @@
       const btn = e.target.closest('[data-act="pc-save"]');
       if (!btn) return;
       const url = (($('#pcUrlInput') || {}).value || '').trim();
-      const token = (($('#pcTokenInput') || {}).value || '').trim();
+      const token = normToken((($('#pcTokenInput') || {}).value || ''));
       saveSyncCfg({ pcUrl: url, token });
       closePane();
-      toast(url ? '已保存电脑地址' : '已清空电脑地址');
+      toast(url ? (token ? '已保存电脑地址与访问令' : '已保存电脑地址（访问令是空的，会连不上）') : '已清空电脑地址');
     });
 
     /* 数据导出/导入 */
@@ -2182,8 +2260,14 @@
       const url = (cut < 0 ? payload : payload.slice(0, cut)).trim();
       const token = cut < 0 ? '' : payload.slice(cut + 1).trim();
       if (/^https?:\/\//i.test(url)) {
-        saveSyncCfg({ pcUrl: url.replace(/\/+$/, ''), token: token || S.sync.token, state: S.sync.state || '未连接电脑' });
-        toast('已填入电脑同步地址，去「设置 → 同步到电脑」点立即同步');
+        const tk = normToken(token) || normToken(S.sync.token);
+        saveSyncCfg({
+          pcUrl: url.replace(/\/+$/, ''),
+          token: tk,
+          state: S.sync.state || '未连接电脑',
+        });
+        toast(tk ? '已填入电脑地址与访问令，去「设置 → 同步到电脑」点立即同步'
+                 : '已填入电脑地址（链接里没有访问令，请再填一次访问令）');
       }
     } catch (e) { /* 链接格式不认识，忽略 */ }
     try {
