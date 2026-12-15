@@ -2387,6 +2387,65 @@ h1, h2, h3 { letter-spacing: .2px; }
   .hero-act-ico { width: 50px; height: 50px; border-radius: 0; }
 }
 
+/* ============================================================================
+   3.2.2：登录页换照片背景 + 去掉 logo 外框放大 150% / 帖子详情页顶部标语 + 三点菜单
+   ========================================================================= */
+
+/* ---------------------------------------------------------------- 登录页背景（5102 麦田照片） */
+.gate {
+  background:
+    linear-gradient(180deg, rgba(4, 26, 16, .62) 0%, rgba(6, 46, 28, .34) 46%, rgba(6, 54, 34, .78) 100%),
+    url("../img/gate-bg.jpg") 18% 50% / cover no-repeat;
+  background-color: #0C3A22;
+}
+.gate-brand { margin-bottom: 24px; }
+/* 去掉白色圆角外框与底色，只留 ABC 主体 logo，整体放大到 150% */
+.gate-brand .gate-logo {
+  width: auto; height: auto;
+  margin: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.gate-brand .gate-logo img {
+  width: 70px;                 /* 原来框 76px 里 62% ≈ 47px → 放大到约 1.5 倍 */
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 6px 16px rgba(2, 18, 10, .35));
+}
+.gate-brand h1 {
+  color: #fff;                 /* 照片背景上仍用白色标题 */
+  text-shadow: 0 2px 12px rgba(2, 18, 10, .45);
+}
+.gate-tip { color: rgba(255, 255, 255, .9); text-shadow: 0 1px 6px rgba(2, 18, 10, .5); }
+
+/* ---------------------------------------------------------------- 帖子详情页顶部：标语 + 三点按钮 */
+.ov-head .ov-slogan,
+.ov-head h1.ov-slogan {
+  flex: 1; min-width: 0;
+  margin: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 400;            /* 不加粗 */
+  letter-spacing: 1px;
+  color: #1A1A1A;              /* 黑色 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ov-icon-btn {
+  flex: none;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border-radius: 11px;
+  color: var(--ink);
+  background: var(--brand-soft-2);
+}
+.ov-icon-btn svg { width: 18px; height: 18px; }
+.ov-icon-btn:active { background: var(--brand-soft); }
+
 /* ---------------------------------------------------------------- iPhone 16 Pro 细调（402 宽，3.1.0） */
 @media (max-width: 410px) {
   .hero { padding-left: 14px; padding-right: 14px; }
