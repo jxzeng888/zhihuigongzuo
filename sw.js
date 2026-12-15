@@ -6,7 +6,7 @@
    · 更新应用 = 换掉这些缓存文件；数据在 IndexedDB，不受影响
    · 版本号改了才会启用新缓存（改应用时记得把下面的 CACHE 版本一起改）
    ========================================================================= */
-const CACHE = 'zhgz-phone-v3.1.0';
+const CACHE = 'zhgz-phone-v3.1.1';
 const ASSETS = [
   './',
   'index.html',
@@ -53,6 +53,9 @@ self.addEventListener('fetch', (event) => {
 
   // version.json 永远直连（它是"有没有新版本"的判断依据，不能被缓存骗了）
   if (url.pathname.endsWith('version.json')) return;
+
+  // sync.json 也永远直连：它是"电脑现在的公网地址"，必须每次拿最新的
+  if (url.pathname.endsWith('sync.json')) return;
 
   // 同步接口（/api/...）也绝对不能被接管：
   // 下面这段会把请求重新构造一遍（new Request(url, {...})），
