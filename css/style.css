@@ -2340,16 +2340,17 @@ h1, h2, h3 { letter-spacing: .2px; }
 .action-row .ar-ico.is-danger { color: var(--danger); background: var(--danger-soft); }
 
 /* ============================================================================
-   3.2.0：首页快捷按钮重做（去底框、66px 图标、20px 文字）+ 头部照片背景
+   3.2.0 / 3.2.1：首页快捷按钮（去底框、50px 图标、15px 文字）+ 头部照片背景
    ========================================================================= */
 
-/* ---------------------------------------------------------------- 头部照片底层背景 */
+/* ---------------------------------------------------------------- 头部照片底层背景（铺满顶层、下方不留圆角） */
 .hero {
   background:
     linear-gradient(180deg, rgba(4, 28, 74, .66) 0%, rgba(6, 42, 112, .54) 52%, rgba(9, 74, 196, .82) 100%),
     url("../img/hero-bg.jpg") center 30% / cover no-repeat;
   background-color: #0A57E4;
-  padding-bottom: 42px;
+  border-radius: 0;               /* 3.2.1：下面两个圆角去掉，整块铺满 */
+  padding-bottom: 38px;
 }
 .hero::after { display: none; }
 
@@ -2358,7 +2359,7 @@ h1, h2, h3 { letter-spacing: .2px; }
 .hero-act {
   gap: 7px;                       /* 图标与文字间距 */
   padding: 2px 2px 4px;
-  font-size: 20px;                /* 文字字号 */
+  font-size: 15px;                /* 文字字号 3.2.1：20px → 15px */
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: .5px;
@@ -2367,7 +2368,7 @@ h1, h2, h3 { letter-spacing: .2px; }
 }
 .hero-act:active { background: rgba(255, 255, 255, .14); }
 .hero-act-ico {
-  width: 66px; height: 66px;     /* 图标 66x66，去掉底框 */
+  width: 50px; height: 50px;      /* 图标 3.2.1：66px → 50px，去掉底框 */
   display: block;
   object-fit: contain;
   border-radius: 0;
@@ -2380,10 +2381,10 @@ h1, h2, h3 { letter-spacing: .2px; }
 }
 .hero-act:active .hero-act-ico { transform: scale(.94); background: none; }
 
-/* ---------------------------------------------------------------- iPhone 16 Pro 细调（402 宽，3.2.0） */
+/* ---------------------------------------------------------------- iPhone 16 Pro 细调（402 宽，3.2.1） */
 @media (max-width: 410px) {
-  .hero-act { font-size: 20px; padding: 2px 2px 4px; }
-  .hero-act-ico { width: 66px; height: 66px; border-radius: 0; }
+  .hero-act { font-size: 15px; padding: 2px 2px 4px; }
+  .hero-act-ico { width: 50px; height: 50px; border-radius: 0; }
 }
 
 /* ---------------------------------------------------------------- iPhone 16 Pro 细调（402 宽，3.1.0） */
