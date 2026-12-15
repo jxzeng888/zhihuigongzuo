@@ -28,13 +28,13 @@
   const W = {
     doc: null,
     cat: INBOX,
-    editMode: false,
     viewItem: null,
     edit: null,
     scrollByCat: {},
     lastListScroll: 0,
-    drag: null,
     selRange: null,
+    drawerOpen: false,
+    cardMenuId: null,
   };
 
   const $ = (s) => document.querySelector(s);
@@ -161,14 +161,12 @@
       '</svg>';
   }
 
+  /* 3.1.0：左侧标签栏只做展示与切换，管理统一放到左边滑出的抽屉里 */
   function railChipHtml(id, name, fixed) {
     const cls = 'rail-chip' + (W.cat === id ? ' is-active' : '') + (fixed ? ' is-fixed' : '');
-    const del = (W.editMode && !fixed)
-      ? '<button class="rail-chip-del" data-delcat="' + esc(id) + '" type="button" aria-label="删除标签">×</button>'
-      : '';
     return '<div class="' + cls + '" data-cat="' + esc(id) + '" role="button" tabindex="0">' +
-      ((fixed && !W.editMode) ? lockIcon() : '') +
-      '<span class="rail-chip-name">' + esc(name) + '</span>' + del +
+      (fixed ? lockIcon() : '') +
+      '<span class="rail-chip-name">' + esc(name) + '</span>' +
       '</div>';
   }
 
@@ -177,14 +175,11 @@
     const chips = [railChipHtml(INBOX, '中转站', true)];
     W.doc.categories.forEach((c) => chips.push(railChipHtml(c.id, c.name, false)));
     rail.innerHTML = chips.join('');
-    const railWrap = rail.parentElement;
-    railWrap.classList.toggle('is-editing', W.editMode);
-    const btn = $('#btnRailEdit');
-    const label = $('#railEditText');
-    if (label) label.textContent = W.editMode ? '完成' : '编辑';
-    else if (btn) btn.textContent = W.editMode ? '完成' : '编辑';
-    if (btn) btn.classList.toggle('is-done', W.editMode);
   }
+
+  const EDIT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M4 20h4.2l9.4-9.4a2.3 2.3 0 0 0 0-3.2l-1.6-1.6a2.3 2.3 0 0 0-3.2 0L4 15.2V20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+    '</svg>';
 
   /* ------------------------------------------------------------ 右侧帖子卡片 */
   function cardHtml(item) {
@@ -193,17 +188,16 @@
     const files = (item.files || []).length;
     const extra = (imgs ? ' · ' + imgs + ' 张图' : '') + (files ? ' · ' + files + ' 个文件' : '');
     return '' +
-      '<div class="wswipe" data-wrap="' + esc(item.id) + '">' +
-        '<div class="wswipe-actions">' +
-          '<button class="wswipe-btn is-move" data-move="' + esc(item.id) + '" type="button">移动</button>' +
-          '<button class="wswipe-btn is-del" data-del="' + esc(item.id) + '" type="button">删除</button>' +
-        '</div>' +
-        '<article class="wcard" data-id="' + esc(item.id) + '">' +
-          '<h3 class="wcard-title">' + esc(item.title || '未命名') + '</h3>' +
-          (body ? '<div class="wcard-body">' + esc(body) + '</div>' : '') +
+      '<article class="wcard" data-id="' + esc(item.id) + '">' +
+        '<h3 class="wcard-title">' + esc(item.title || '未命名') + '</h3>' +
+        (body ? '<div class="wcard-body">' + esc(body) + '</div>' : '') +
+        '<div class="wcard-foot">' +
           '<div class="wcard-date">' + esc(todayShort(item.updated_at)) + extra + '</div>' +
-        '</article>' +
-      '</div>';
+          '<button class="wcard-edit" data-cardmenu="' + esc(item.id) + '" type="button" aria-label="编辑帖子">' +
+            EDIT_SVG +
+          '</button>' +
+        '</div>' +
+      '</article>';
   }
 
   function renderCards() {
@@ -250,27 +244,19 @@
     B().toast('已新增标签「' + cat.name + '」');
   }
 
-  async function renameCategory(catId) {
+  /* 3.1.0：标签改名改成在抽屉里直接编辑（改完点别处自动保存） */
+  async function saveCategoryName(catId, rawName) {
     const cat = W.doc.categories.find((c) => c.id === catId);
-    if (!cat) return;
-    const res = await B().dialog2({
-      title: '修改标签名称',
-      text: '',
-      fields: [
-        { label: '原名称', key: 'old', value: cat.name, readonly: true, placeholder: '' },
-        { label: '新名称', key: 'new', value: cat.name, placeholder: '输入新名称', maxlength: 12 },
-      ],
-      okText: '保存',
-      cancelText: '取消',
-    });
-    if (!res) return;
-    const name = String(res.new || '').trim().slice(0, 12);
-    if (!name) { B().toast('新名称不能为空'); return; }
-    if (name === cat.name) { B().toast('名称没有变化'); return; }
+    if (!cat) return false;
+    const name = String(rawName || '').trim().slice(0, 12);
+    if (!name) { B().toast('名称不能为空'); return false; }
+    if (name === cat.name) return false;
     cat.name = name;
     await persist();
     renderRail();
+    if (W.drawerOpen) renderRailDrawer();
     B().toast('标签已改名为「' + name + '」');
+    return true;
   }
 
   async function deleteCategory(catId) {
@@ -291,6 +277,7 @@
     await persist();
     if (W.cat === catId) W.cat = INBOX;
     render();
+    if (W.drawerOpen) renderRailDrawer();
     B().toast(n ? '已删除标签，' + n + ' 条帖子已进中转站' : '已删除标签');
   }
 
@@ -750,82 +737,38 @@
     openItem(id);
   };
 
-  /* ------------------------------------------------------------ 卡片左滑 / 删除 / 移动 */
-  let swipe = null;
-
-  function swipeWidth(box) {
-    const acts = box.querySelector('.wswipe-actions');
-    return (acts && acts.offsetWidth) || 128;
-  }
-
-  function setSwipeOpen(box, open) {
-    const card = box.querySelector('.wcard');
-    box.classList.toggle('is-open', !!open);
-    if (card) card.style.transform = open ? 'translateX(-' + swipeWidth(box) + 'px)' : '';
-  }
-
-  function closeSwipes(except) {
-    $$('.wswipe.is-open').forEach((b) => { if (b !== except) setSwipeOpen(b, false); });
-  }
-
-  function bindCardSwipe() {
-    const wrap = $('#workCards');
-    if (!wrap) return;
-    wrap.addEventListener('pointerdown', (e) => {
-      const card = e.target.closest('.wcard');
-      if (!card) return;
-      if (e.target.closest('button')) return;
-      const box = card.parentElement;
-      swipe = {
-        card, box,
-        startX: e.clientX, startY: e.clientY,
-        dx: 0, locked: null,
-        base: box.classList.contains('is-open') ? -swipeWidth(box) : 0,
-      };
-      closeSwipes(box);
-    }, { passive: true });
-
-    wrap.addEventListener('pointermove', (e) => {
-      if (!swipe) return;
-      const dx = e.clientX - swipe.startX;
-      const dy = e.clientY - swipe.startY;
-      if (swipe.locked === null) {
-        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-        if (Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }
-        swipe.locked = 'x';
-      }
-      e.preventDefault();
-      const w = swipeWidth(swipe.box);
-      let tx = swipe.base + dx;
-      if (tx > 0) tx = 0;
-      if (tx < -w) tx = -w;
-      swipe.card.style.transform = 'translateX(' + tx + 'px)';
-      swipe.dx = tx;
-    }, { passive: false });
-
-    const finish = () => {
-      if (!swipe) return;
-      const s = swipe;
-      swipe = null;
-      const w = swipeWidth(s.box);
-      const open = s.locked === 'x' && s.dx < -w / 2;
-      setSwipeOpen(s.box, open);
-    };
-    wrap.addEventListener('pointerup', finish);
-    wrap.addEventListener('pointercancel', finish);
-    wrap.addEventListener('pointerleave', finish);
-  }
-
-  async function moveItem(id) {
+  /* ------------------------------------------------------------ 卡片右下角编辑：移动 / 删除 */
+  async function openCardMenu(id) {
     const item = findItem(id);
     if (!item) return;
-    W.pendingMoveId = id;
+    W.cardMenuId = id;
+    workPane('帖子操作', '' +
+      '<p class="pane-hint">「' + esc(item.title || '未命名') + '」目前在「' + esc(catName(item.catId || INBOX)) + '」</p>' +
+      '<button class="action-row" data-wact="move-post" type="button">' +
+        '<span class="ar-ico"><svg viewBox="0 0 24 24"><path d="M4 7.4h7.4M4 12h7.4M4 16.6h7.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/><path d="M15.2 12h5.4M17.8 8.9l3 3.1-3 3.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>' +
+        '<span><b>移动到其他标签</b><i>可以下拉选择要移动到的分类标签卡</i></span></button>' +
+      '<button class="action-row" data-wact="del-post" type="button">' +
+        '<span class="ar-ico is-danger"><svg viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7M6.6 7l.8 11.2A1.8 1.8 0 0 0 9.2 20h5.6a1.8 1.8 0 0 0 1.8-1.8L17.4 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span><b>删除这条帖子</b><i>会再确认一次，删除后找不回来</i></span></button>');
+  }
+
+  /* 移动：弹窗里用下拉选择目标标签卡 */
+  function openMoveSheet(id) {
+    const item = findItem(id);
+    if (!item) return;
+    W.cardMenuId = id;
     const cur = item.catId || INBOX;
     const rows = [{ id: INBOX, name: '中转站' }].concat(W.doc.categories.map((c) => ({ id: c.id, name: c.name })));
-    workPane('移动帖子', '<p class="pane-hint">选择要移动到哪个一级标签卡（当前在「' + esc(catName(cur)) + '」）</p>' +
-      rows.map((c) => '<button class="pane-row" data-moveto="' + esc(c.id) + '" type="button">' +
-        '<span class="pane-row-main"><b>' + esc(c.name) + '</b>' + (c.id === cur ? '<i>当前所在</i>' : '') + '</span>' +
-        '<span class="row-caret">' + (c.id === cur ? '✓' : '›') + '</span></button>').join(''));
+    workPane('移动到', '' +
+      '<label class="field"><span class="field-label">移动到哪个标签卡</span>' +
+      '<div class="select-wrap"><select id="moveSelect" class="select">' +
+      rows.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' +
+        esc(c.name) + '</option>').join('') +
+      '</select></div></label>' +
+      '<div class="sheet-actions">' +
+      '<button class="btn btn--ghost" data-wact="move-cancel" type="button">取消</button>' +
+      '<button class="btn btn--primary" data-wact="move-save" type="button">确定移动</button>' +
+      '</div>');
   }
 
   async function moveItemTo(id, catId) {
@@ -844,18 +787,17 @@
     const item = findItem(id);
     if (!item) return;
     const ok = await B().dialog({
-      title: '删除帖子「' + (item.title || '未命名') + '」？',
-      text: '删除后这条帖子就找不回来了。',
-      okText: '删除', danger: true,
+      title: '确认删除这条帖子？',
+      text: '「' + (item.title || '未命名') + '」删除后找不回来，确定要删掉吗？',
+      okText: '确认删除', cancelText: '先留着', danger: true,
     });
     if (!ok) return;
-    const box = document.querySelector('.wswipe[data-wrap="' + id + '"]');
-    const el = box ? box.querySelector('.wcard') : null;
+    const el = document.querySelector('.wcard[data-id="' + id + '"]');
     if (el) el.classList.add('is-removing');
     W.doc.items = W.doc.items.filter((i) => i.id !== id);
     await persist();
     setTimeout(() => {
-      if (box) box.remove();
+      if (el) el.remove();
       renderCards();
     }, 300);
     if (W.viewItem && W.viewItem.id === id) {
@@ -865,70 +807,132 @@
     B().toast('已删除「' + (item.title || '未命名') + '」');
   }
 
-  /* 编辑模式下拖拽排序 */
-  function bindDrag() {
-    const rail = $('#workRail');
-    rail.addEventListener('pointerdown', (e) => {
-      if (!W.editMode) return;
-      if (e.target.closest('.rail-chip-del')) return;
-      const chip = e.target.closest('.rail-chip');
-      if (!chip || chip.classList.contains('is-fixed')) return;
-      e.preventDefault();
-      const rect = chip.getBoundingClientRect();
-      const siblings = Array.from(rail.querySelectorAll('.rail-chip:not(.is-fixed)'));
-      W.drag = {
-        el: chip,
-        startY: e.clientY,
-        rect,
-        siblings,
-        pointerId: e.pointerId,
-        origin: chip.dataset.cat,
-      };
-      chip.classList.add('is-dragging');
-      chip.setPointerCapture && chip.setPointerCapture(e.pointerId);
-    });
+  /* ------------------------------------------------------------ 左边滑出的标签管理抽屉 */
+  function renderRailDrawer() {
+    const list = $('#railDrawerList');
+    if (!list) return;
+    const items = [{ id: INBOX, name: '中转站', fixed: true }]
+      .concat(W.doc.categories.map((c) => ({ id: c.id, name: c.name, fixed: false })));
+    list.innerHTML = items.map((c) =>
+      '<div class="rd-item' + (c.fixed ? ' is-fixed' : '') + '" data-rd="' + esc(c.id) + '">' +
+        '<input class="rd-name" data-rdname="' + esc(c.id) + '" value="' + esc(c.name) + '" maxlength="12"' +
+        ' readonly aria-label="' + esc(c.name) + '">' +
+        '<button class="rd-more" data-rdmore="' + esc(c.id) + '" type="button" aria-label="更多操作">⋯</button>' +
+      '</div>').join('');
+  }
 
-    rail.addEventListener('pointermove', (e) => {
-      if (!W.drag) return;
+  function openRailDrawer() {
+    W.drawerOpen = true;
+    renderRailDrawer();
+    $('#railDrawerMask').hidden = false;
+    $('#railDrawer').hidden = false;
+    requestAnimationFrame(() => {
+      $('#railDrawer').classList.add('is-open');
+      $('#railDrawerMask').classList.add('is-open');
+    });
+  }
+
+  function closeRailDrawer(saveFirst) {
+    const drawer = $('#railDrawer');
+    if (!drawer || drawer.hidden) { W.drawerOpen = false; return; }
+    if (saveFirst) commitOpenRename();
+    W.drawerOpen = false;
+    drawer.classList.remove('is-open');
+    $('#railDrawerMask').classList.remove('is-open');
+    setTimeout(() => {
+      drawer.hidden = true;
+      $('#railDrawerMask').hidden = true;
+      closeRailMenu();
+    }, 200);
+  }
+
+  function closeRailMenu() {
+    $$('.rd-menu').forEach((m) => { m.hidden = true; });
+    $$('.rd-more').forEach((b) => b.classList.remove('is-on'));
+  }
+
+  /* 正在编辑的名称框（改完点别处就保存） */
+  let renaming = null;   // { id, input, old }
+
+  function startRename(catId) {
+    const input = document.querySelector('.rd-name[data-rdname="' + catId + '"]');
+    if (!input) return;
+    commitOpenRename();
+    renaming = { id: catId, input, old: input.value };
+    input.readOnly = false;
+    input.classList.add('is-editing');
+    input.focus();
+    try { input.select(); } catch (e) { /* 忽略 */ }
+  }
+
+  function commitOpenRename() {
+    if (!renaming) return;
+    const { id, input, old } = renaming;
+    renaming = null;
+    input.readOnly = true;
+    input.classList.remove('is-editing');
+    const next = String(input.value || '').trim();
+    if (!next || next === old) { input.value = old; return; }
+    saveCategoryName(id, next);
+  }
+
+  /* 抽屉里按住在标签上拖动可以调顺序 */
+  let drawerDrag = null;
+
+  function bindDrawerDrag() {
+    const list = $('#railDrawerList');
+    if (!list) return;
+    list.addEventListener('pointerdown', (e) => {
+      const row = e.target.closest('.rd-item');
+      if (!row || row.classList.contains('is-fixed')) return;
+      if (e.target.closest('button') || e.target.closest('input:not([readonly])')) return;
+      drawerDrag = { el: row, startY: e.clientY, moved: false };
+    }, { passive: true });
+    list.addEventListener('pointermove', (e) => {
+      if (!drawerDrag) return;
+      const dy = e.clientY - drawerDrag.startY;
+      if (!drawerDrag.moved && Math.abs(dy) < 10) return;
+      drawerDrag.moved = true;
       e.preventDefault();
-      const dy = e.clientY - W.drag.startY;
-      W.drag.el.style.transform = 'translateY(' + dy + 'px)';
-      const chips = Array.from(rail.querySelectorAll('.rail-chip:not(.is-fixed)'));
-      const dragged = W.drag.el;
-      const mid = dragged.getBoundingClientRect().top + dragged.getBoundingClientRect().height / 2;
-      chips.forEach((c) => {
-        if (c === dragged) return;
-        const r = c.getBoundingClientRect();
-        const cMid = r.top + r.height / 2;
-        if (mid > cMid && dragged.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) {
-          rail.insertBefore(dragged, c.nextSibling);
-          W.drag.startY = e.clientY - (dragged.getBoundingClientRect().top - r.top);
-        } else if (mid < cMid && dragged.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_PRECEDING) {
-          rail.insertBefore(dragged, c);
-          W.drag.startY = e.clientY;
+      drawerDrag.el.style.transform = 'translateY(' + dy + 'px)';
+      drawerDrag.el.classList.add('is-dragging');
+      const rows = Array.from(list.querySelectorAll('.rd-item:not(.is-fixed)'));
+      const dragged = drawerDrag.el;
+      const r = dragged.getBoundingClientRect();
+      const mid = r.top + r.height / 2;
+      rows.forEach((other) => {
+        if (other === dragged) return;
+        const o = other.getBoundingClientRect();
+        const oMid = o.top + o.height / 2;
+        if (mid > oMid && dragged.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) {
+          list.insertBefore(dragged, other.nextSibling);
+          drawerDrag.startY = e.clientY - (dragged.getBoundingClientRect().top - o.top);
+        } else if (mid < oMid && dragged.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_PRECEDING) {
+          list.insertBefore(dragged, other);
+          drawerDrag.startY = e.clientY;
         }
       });
     }, { passive: false });
-
-    const endDrag = async () => {
-      if (!W.drag) return;
-      const dragged = W.drag.el;
-      dragged.classList.remove('is-dragging');
-      dragged.style.transform = '';
-      const order = Array.from(rail.querySelectorAll('.rail-chip:not(.is-fixed)'))
-        .map((c) => c.dataset.cat);
+    const finish = async () => {
+      if (!drawerDrag) return;
+      const d = drawerDrag;
+      drawerDrag = null;
+      d.el.style.transform = '';
+      d.el.classList.remove('is-dragging');
+      if (!d.moved) return;
+      const order = Array.from(list.querySelectorAll('.rd-item:not(.is-fixed)')).map((r) => r.dataset.rd);
       const map = new Map(W.doc.categories.map((c) => [c.id, c]));
       const next = order.map((id) => map.get(id)).filter(Boolean);
       const changed = next.some((c, i) => c.id !== W.doc.categories[i].id);
-      W.drag = null;
       if (changed) {
         W.doc.categories = next;
         await persist();
+        renderRail();
         B().toast('标签顺序已更新');
       }
     };
-    rail.addEventListener('pointerup', endDrag);
-    rail.addEventListener('pointercancel', endDrag);
+    list.addEventListener('pointerup', finish);
+    list.addEventListener('pointercancel', finish);
   }
 
   /* ------------------------------------------------------------ 对外接口 */
@@ -1033,88 +1037,99 @@
     const rail = $('#workRail');
 
     rail.addEventListener('click', (e) => {
-      const del = e.target.closest('[data-delcat]');
-      if (del) {
-        e.stopPropagation();
-        deleteCategory(del.dataset.delcat);
-        return;
-      }
       const chip = e.target.closest('.rail-chip');
-      if (!chip || W.drag) return;
-      if (W.editMode) return;                 // 编辑模式下点选不切标签
+      if (!chip) return;
       W.scrollByCat[W.cat] = ($('#workListWrap') || {}).scrollTop || 0;
       W.cat = chip.dataset.cat;
       render();
     });
 
-    /* 长按标签 → 改名（弹窗：原名称 + 新名称） */
-    let pressTimer = null;
-    let pressX = 0;
-    let pressY = 0;
-    const clearPress = () => { clearTimeout(pressTimer); pressTimer = null; };
-    rail.addEventListener('pointerdown', (e) => {
-      const chip = e.target.closest('.rail-chip');
-      if (!chip || W.editMode) return;
-      if (e.target.closest('.rail-chip-del')) return;
-      pressX = e.clientX; pressY = e.clientY;
-      clearPress();
-      pressTimer = setTimeout(() => {
-        pressTimer = null;
-        if (chip.classList.contains('is-fixed')) { B().toast('中转站的名字不能改'); return; }
-        if (navigator.vibrate) navigator.vibrate(18);
-        renameCategory(chip.dataset.cat);
-      }, 560);
-    }, { passive: true });
-    rail.addEventListener('pointermove', (e) => {
-      if (!pressTimer) return;
-      if (Math.abs(e.clientX - pressX) > 10 || Math.abs(e.clientY - pressY) > 10) clearPress();
-    }, { passive: true });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) =>
-      rail.addEventListener(ev, clearPress, { passive: true }));
-
+    /* 3.1.0：编辑按钮只留图标，点了从左边滑出标签管理抽屉 */
     $('#btnRailEdit').addEventListener('click', () => {
-      W.editMode = !W.editMode;
-      renderRail();
-      B().toast(W.editMode
-        ? '标签栏已变宽：点 × 删除、按住拖动排序、长按改名'
-        : '已保存标签顺序与名称');
+      if (W.drawerOpen) closeRailDrawer(true);
+      else openRailDrawer();
     });
+    const drawerMask = $('#railDrawerMask');
+    if (drawerMask) drawerMask.addEventListener('click', () => closeRailDrawer(true));
+    const drawerClose = $('#railDrawerClose');
+    if (drawerClose) drawerClose.addEventListener('click', () => closeRailDrawer(true));
 
-    bindDrag();
+    const drawerList = $('#railDrawerList');
+    if (drawerList) {
+      drawerList.addEventListener('click', (e) => {
+        const more = e.target.closest('[data-rdmore]');
+        if (more) {
+          const id = more.dataset.rdmore;
+          const wasOn = more.classList.contains('is-on');
+          closeRailMenu();
+          if (wasOn) return;
+          const item = document.querySelector('.rd-item[data-rd="' + id + '"]');
+          if (!item) return;
+          if (item.classList.contains('is-fixed')) { B().toast('中转站固定，不能改名或删除'); return; }
+          commitOpenRename();
+          more.classList.add('is-on');
+          let menu = item.querySelector('.rd-menu');
+          if (!menu) {
+            menu = document.createElement('div');
+            menu.className = 'rd-menu';
+            menu.innerHTML =
+              '<button data-rdact="edit" data-rdid="' + esc(id) + '" type="button">编辑</button>' +
+              '<button data-rdact="delete" data-rdid="' + esc(id) + '" type="button">删除</button>';
+            item.appendChild(menu);
+          }
+          menu.hidden = false;
+          return;
+        }
+        const act = e.target.closest('[data-rdact]');
+        if (act) {
+          const id = act.dataset.rdid;
+          closeRailMenu();
+          if (act.dataset.rdact === 'edit') startRename(id);
+          if (act.dataset.rdact === 'delete') deleteCategory(id);
+          return;
+        }
+      });
+      drawerList.addEventListener('blur', (e) => {
+        const input = e.target.closest && e.target.closest('.rd-name');
+        if (input && renaming && input === renaming.input) commitOpenRename();
+      }, true);
+      drawerList.addEventListener('keydown', (e) => {
+        const input = e.target.closest && e.target.closest('.rd-name');
+        if (!input || !renaming || input !== renaming.input) return;
+        if (e.key === 'Enter') { e.preventDefault(); input.blur(); commitOpenRename(); }
+        if (e.key === 'Escape') { input.value = renaming.old; input.blur(); }
+      });
+      bindDrawerDrag();
+    }
 
-    /* 卡片：点开详情 / 左滑后的删除、移动 */
-    const cards = $('#workCards');
-    cards.addEventListener('click', (e) => {
-      const del = e.target.closest('[data-del]');
-      if (del) {
-        e.stopPropagation();
-        removeItem(del.dataset.del);
+    /* 点抽屉以外任何位置：收起菜单并自动保存正在改的标签名 */
+    document.addEventListener('pointerdown', (e) => {
+      if (!W.drawerOpen) return;
+      if (e.target.closest('#railDrawer')) {
+        if (!e.target.closest('.rd-menu') && !e.target.closest('[data-rdmore]')) closeRailMenu();
         return;
       }
-      const mv = e.target.closest('[data-move]');
-      if (mv) {
+      closeRailMenu();
+      commitOpenRename();
+      if (!e.target.closest('#btnRailEdit')) closeRailDrawer(false);
+    }, true);
+
+    /* 卡片：点开详情；右下角编辑按钮弹出 移动 / 删除 */
+    const cards = $('#workCards');
+    cards.addEventListener('click', (e) => {
+      const menu = e.target.closest('[data-cardmenu]');
+      if (menu) {
         e.stopPropagation();
-        closeSwipes(null);
-        moveItem(mv.dataset.move);
+        openCardMenu(menu.dataset.cardmenu);
         return;
       }
       const card = e.target.closest('.wcard');
       if (!card) return;
-      const box = card.parentElement;
-      if (box && box.classList.contains('is-open')) {
-        setSwipeOpen(box, false);
-        return;
-      }
       openItem(card.dataset.id);
     });
-    cards.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.wcard')) return;
-      closeSwipes(null);
-    }, { passive: true });
-    bindCardSwipe();
 
-    /* 顶部：搜索 / 底部悬浮加号 */
-    $('#btnWorkSearch').addEventListener('click', () => window.AppBridge.openSearch('work'));
+    /* 顶部：搜索（统一用首页那一个）/ 底部悬浮加号 */
+    $('#btnWorkSearch').addEventListener('click', () => window.AppBridge.openSearch('home'));
     const fab = $('#btnWorkFab');
     if (fab) {
       fab.addEventListener('click', () => {
@@ -1221,20 +1236,31 @@
       const row = e.target.closest('[data-wact]');
       if (row) {
         const act = row.dataset.wact;
+        if (act === 'move-cancel') { closePane(); return; }
+        if (act === 'move-save') {
+          const sel = $('#moveSelect');
+          const target = sel ? sel.value : '';
+          const id = W.cardMenuId;
+          W.cardMenuId = null;
+          closePane();
+          if (id && target) moveItemTo(id, target);
+          return;
+        }
+        const id = W.cardMenuId;
+        if (act === 'add-cat') { closePane(); addCategory(); return; }
+        if (act === 'add-post') { closePane(); openEdit(null); return; }
+        if (act === 'move-post') {
+          if (!id) { closePane(); return; }
+          openMoveSheet(id);
+          return;
+        }
+        if (act === 'del-post') {
+          W.cardMenuId = null;
+          closePane();
+          if (id) removeItem(id);
+          return;
+        }
         closePane();
-        if (act === 'add-cat') addCategory();
-        if (act === 'add-post') openEdit(null);
-        return;
-      }
-      const moveto = e.target.closest('[data-moveto]');
-      if (moveto) {
-        const target = moveto.dataset.moveto;
-        const title = $('#paneTitle').textContent;
-        closePane();
-        const openId = W.pendingMoveId;
-        W.pendingMoveId = null;
-        if (openId) moveItemTo(openId, target);
-        else if (title === '移动帖子') B().toast('请重新滑一次卡片再移动');
         return;
       }
       const sizeBtn = e.target.closest('[data-setsize]');
