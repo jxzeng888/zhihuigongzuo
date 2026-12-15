@@ -178,7 +178,9 @@
   }
 
   const EDIT_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
-    '<path d="M4 20h4.2l9.4-9.4a2.3 2.3 0 0 0 0-3.2l-1.6-1.6a2.3 2.3 0 0 0-3.2 0L4 15.2V20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>' +
+    '<circle cx="12" cy="5.6" r="1.7" fill="currentColor"/>' +
+    '<circle cx="12" cy="12" r="1.7" fill="currentColor"/>' +
+    '<circle cx="12" cy="18.4" r="1.7" fill="currentColor"/>' +
     '</svg>';
 
   /* ------------------------------------------------------------ 右侧帖子卡片 */
@@ -193,7 +195,7 @@
         (body ? '<div class="wcard-body">' + esc(body) + '</div>' : '') +
         '<div class="wcard-foot">' +
           '<div class="wcard-date">' + esc(todayShort(item.updated_at)) + extra + '</div>' +
-          '<button class="wcard-edit" data-cardmenu="' + esc(item.id) + '" type="button" aria-label="编辑帖子">' +
+          '<button class="wcard-edit" data-cardmenu="' + esc(item.id) + '" type="button" aria-label="更多操作">' +
             EDIT_SVG +
           '</button>' +
         '</div>' +
