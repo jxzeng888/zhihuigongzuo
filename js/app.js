@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '3.0.0';
+  const APP_VERSION = '3.1.0';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -30,7 +30,7 @@
   };
 
   const DEFAULT_SETTINGS = {
-    hide_password: true, font_scale: 'normal', sort: 'updated_desc',
+    hide_password: true, font_scale: 'normal', sort: 'created_desc',
     clip_clear: 30, lock_minutes: 5, gen_length: 16,
   };
 
@@ -42,7 +42,7 @@
     salt: '',
     stats: { views: {}, searches: {}, history: [] },
     tab: 'home',
-    vault: { q: '', sort: 'updated_desc' },
+    vault: { q: '', sort: 'created_desc' },
     saveState: '本机已保存',
     sync: { pcUrl: '', token: '', lastSync: 0, state: '未连接电脑' },
     onPc: false,
@@ -76,6 +76,10 @@
       const rawSync = localStorage.getItem(SYNC_KEY);
       if (rawSync) Object.assign(S.sync, JSON.parse(rawSync) || {});
     } catch (e) { /* 忽略 */ }
+    // 3.1.0：排序只有 最近添加 / 最近浏览 / 名称 三种，老版本存的 updated_desc 归到最近添加
+    if (['created_desc', 'viewed_desc', 'name_asc'].indexOf(S.settings.sort) < 0) {
+      S.settings.sort = 'created_desc';
+    }
     S.vault.sort = S.settings.sort;
   }
 
@@ -717,6 +721,14 @@
     const arr = list.slice();
     if (mode === 'name_asc') {
       arr.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh-Hans-CN'));
+    } else if (mode === 'viewed_desc') {
+      // 最近浏览：按这条密码最后一次被打开的时间排（没有浏览记录的排最后）
+      const t = (e) => {
+        const v = S.stats.views['pw:' + e.id];
+        return v && v.t ? v.t : 0;
+      };
+      arr.sort((a, b) => (t(b) - t(a)) ||
+        String(b.created_at).localeCompare(String(a.created_at)));
     } else if (mode === 'created_desc') {
       arr.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
     } else {
@@ -1868,20 +1880,9 @@
       });
     }
 
-    /* 密码中心 */
-    let t2 = null;
-    $('#vaultSearch').addEventListener('input', (e) => {
-      S.vault.q = e.target.value;
-      $('#vaultSearchClear').hidden = !S.vault.q;
-      clearTimeout(t2);
-      t2 = setTimeout(renderVault, 150);
-    });
-    $('#vaultSearchClear').addEventListener('click', () => {
-      $('#vaultSearch').value = '';
-      S.vault.q = '';
-      $('#vaultSearchClear').hidden = true;
-      renderVault();
-    });
+    /* 密钥库 */
+    // 3.1.0：搜索统一成一个（和首页搜索完全一样），密钥库里只是右上角一个图标
+    $('#btnVaultSearch').addEventListener('click', () => openSearch('home'));
     $('#btnAddFromVault').addEventListener('click', () => openForm(null));
     $$('#sortSeg button').forEach((b) => b.addEventListener('click', () => {
       S.vault.sort = b.dataset.sort;
