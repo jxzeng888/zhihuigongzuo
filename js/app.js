@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '3.1.2';
+  const APP_VERSION = '3.1.3';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
