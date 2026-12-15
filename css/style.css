@@ -2394,11 +2394,11 @@ h1, h2, h3 { letter-spacing: .2px; }
    3.2.2：登录页换照片背景 + 去掉 logo 外框放大 150% / 帖子详情页顶部标语 + 三点菜单
    ========================================================================= */
 
-/* ---------------------------------------------------------------- 登录页背景（5102 麦田照片） */
+/* ---------------------------------------------------------------- 登录页背景（稻穗竖图，3.2.4 换图） */
 .gate {
   background:
-    linear-gradient(180deg, rgba(4, 26, 16, .62) 0%, rgba(6, 46, 28, .34) 46%, rgba(6, 54, 34, .78) 100%),
-    url("../img/gate-bg.jpg") 18% 50% / cover no-repeat;
+    linear-gradient(180deg, rgba(4, 30, 20, .58) 0%, rgba(6, 44, 30, .30) 44%, rgba(6, 50, 34, .78) 100%),
+    url("../img/gate-bg.jpg") center 50% / cover no-repeat;
   background-color: #0C3A22;
 }
 .gate-brand { margin-bottom: 24px; }
@@ -2416,7 +2416,9 @@ h1, h2, h3 { letter-spacing: .2px; }
   width: 70px;                 /* 原来框 76px 里 62% ≈ 47px → 放大到约 1.5 倍 */
   height: auto;
   display: block;
-  filter: drop-shadow(0 6px 16px rgba(2, 18, 10, .35));
+  /* 稻穗照片偏绿，青色 logo 加一层柔和白光 + 投影，既不加边框也不加底色 */
+  filter: drop-shadow(0 0 12px rgba(255, 255, 255, .55))
+          drop-shadow(0 6px 16px rgba(2, 18, 10, .35));
 }
 .gate-brand h1 {
   color: #fff;                 /* 照片背景上仍用白色标题 */
