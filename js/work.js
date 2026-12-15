@@ -308,7 +308,7 @@
     W.viewItem = item;
     W.scrollByCat[W.cat] = ($('#workListWrap') || {}).scrollTop || 0;
 
-    $('#wdHeadTitle').textContent = item.title || '帖子';
+    $('#wdHeadTitle').textContent = '响应你的每一次需求';
     $('#wdTitle').textContent = item.title || '未命名';
     $('#wdPub').textContent = '发布：' + pubText(item.created_at || item.updated_at);
     $('#wdSeen').textContent = '上一次浏览：' + seenText(item.lastViewAt);
@@ -754,6 +754,20 @@
         '<span><b>删除这条帖子</b><i>会再确认一次，删除后找不回来</i></span></button>');
   }
 
+  /* 详情页右上角三个点：编辑 / 删除（和卡片右下角的 ⋯ 一致） */
+  function openDetailMenu() {
+    const item = W.viewItem;
+    if (!item) return;
+    W.cardMenuId = item.id;
+    workPane('帖子操作', '' +
+      '<button class="action-row" data-wact="edit-post" type="button">' +
+        '<span class="ar-ico"><svg viewBox="0 0 24 24"><path d="M4 20h4.2l9.4-9.4a2.3 2.3 0 0 0 0-3.2l-1.6-1.6a2.3 2.3 0 0 0-3.2 0L4 15.2V20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>' +
+        '<span><b>编辑这条帖子</b><i>改标题、正文、图片与文件</i></span></button>' +
+      '<button class="action-row" data-wact="del-post" type="button">' +
+        '<span class="ar-ico is-danger"><svg viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V5.4A1.4 1.4 0 0 1 10.9 4h2.2a1.4 1.4 0 0 1 1.4 1.4V7M6.6 7l.8 11.2A1.8 1.8 0 0 0 9.2 20h5.6a1.8 1.8 0 0 0 1.8-1.8L17.4 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+        '<span><b>删除这条帖子</b><i>会再确认一次，删除后找不回来</i></span></button>');
+  }
+
   /* 移动：弹窗里用下拉选择目标标签卡 */
   function openMoveSheet(id) {
     const item = findItem(id);
@@ -1147,7 +1161,7 @@
 
     /* 详情页 */
     $('#wdBack').addEventListener('click', closeDetail);
-    $('#wdEdit').addEventListener('click', () => { if (W.viewItem) openEdit(W.viewItem); });
+    $('#wdEdit').addEventListener('click', openDetailMenu);
     $('#wdStrip').addEventListener('scroll', () => {
       const track = $('#wdStrip');
       const total = (W.viewItem && W.viewItem.images || []).length;
@@ -1254,6 +1268,12 @@
         if (act === 'move-post') {
           if (!id) { closePane(); return; }
           openMoveSheet(id);
+          return;
+        }
+        if (act === 'edit-post') {
+          closePane();
+          const it = id ? findItem(id) : null;
+          if (it) openEdit(it);
           return;
         }
         if (act === 'del-post') {
