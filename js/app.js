@@ -16,7 +16,7 @@
 
   const C = window.VaultCrypto;
   const L = window.LocalStore;
-  const APP_VERSION = '3.1.0';
+  const APP_VERSION = '3.1.1';
   const SET_KEY = 'dsw_phone_settings';
   const SYNC_KEY = 'dsw_phone_sync';
   const MASK = '••••••••••••';
@@ -1436,6 +1436,27 @@
   }
 
   /* ------------------------------------------------------------------ 同步到电脑 */
+  /* 3.1.1：临时隧道地址每次重启电脑都会变。
+     电脑端一拿到新地址就把它写到 sync.json（就在这个网页旁边），
+     手机同步前先读一下，地址变了自动换，不用再手填。 */
+  async function refreshPcUrl(force) {
+    const cur = (S.sync.pcUrl || '').trim();
+    const isTunnel = /trycloudflare\.com/i.test(cur) || /ngrok|loca\.lt/i.test(cur) || !cur;
+    if (!isTunnel && !force) return false;
+    try {
+      const res = await fetch('sync.json?t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const url = String((data && data.url) || '').trim().replace(/\/+$/, '');
+      if (!/^https?:\/\//i.test(url)) return false;
+      if (url === cur) return false;
+      saveSyncCfg({ pcUrl: url });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function pcBase() {
     let u = (S.sync.pcUrl || '').trim();
     if (!u) return '';
@@ -1517,6 +1538,7 @@
     if (!S.key) { toast('请先登录'); return false; }
     try {
       setSyncState('准备中…');
+      if (await refreshPcUrl()) toast('电脑地址已自动更新（隧道地址变了）');
       await saveVault();
       const vault = (await L.get('vault')) || { entries: [] };
       const meta = (await L.get('meta')) || {};
@@ -1575,6 +1597,7 @@
     if (!S.key) { toast('请先登录'); return false; }
     try {
       setSyncState('正在读取电脑上的备份…');
+      if (await refreshPcUrl()) toast('电脑地址已自动更新（隧道地址变了）');
       const res = await pcRequest('GET', '/api/phone/vault', null, {
         stallMs: 60000,
         onProgress: (loaded, total) => {
@@ -1624,6 +1647,7 @@
 
   /* 换手机 / 清了浏览器：在「新建密码库」页用电脑上的备份整份恢复 */
   async function restoreFromPc() {
+    try { await refreshPcUrl(true); } catch (e) { /* 忽略 */ }
     let url = (S.sync.pcUrl || '').trim();
     if (!url) {
       url = await dialog({
