@@ -2156,25 +2156,35 @@ h1, h2, h3 { letter-spacing: .2px; }
 .work-cards { padding-bottom: 96px; }
 .page-body--list .card-list { padding-bottom: 74px; }
 
-/* ---------------------------------------------------------------- 帖子卡片：右下角编辑按钮 */
+/* ---------------------------------------------------------------- 帖子卡片：日期与编辑按钮统一在最底部 */
 .wcard { height: 132px; padding: 13px 14px 10px; }
 .wcard-foot {
-  display: flex; align-items: flex-end; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: auto;              /* 不管是几行正文，这一行都压在卡片最底部 */
+  padding-top: 8px;
 }
-.wcard-date { margin-top: 0; font-size: var(--fs-hint); color: var(--ink-3); }
+.wcard-date {
+  margin-top: 0;
+  font-size: var(--fs-hint);
+  color: var(--ink-3);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .wcard-edit {
   flex: none;
-  width: 30px; height: 30px;
-  margin: -4px -4px -4px 0;
+  width: 28px; height: 28px;
+  margin: 0 -4px 0 0;            /* 只向右贴边，不再往下压 */
   display: grid; place-items: center;
-  border-radius: 10px;
+  border-radius: 9px;
   color: var(--brand);
   background: rgba(11, 99, 246, .1);
 }
-.wcard-edit svg { width: 16px; height: 16px; }
+.wcard-edit svg { width: 15px; height: 15px; }
 .wcard-edit:active { background: rgba(11, 99, 246, .2); }
+/* 没有正文时：标题后直接留白，底部那行照样贴底 */
+.wcard-body:empty { display: none; }
 
 /* ---------------------------------------------------------------- 左侧滑出的标签管理抽屉 */
 .rail-edit {
